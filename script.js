@@ -61,7 +61,6 @@ function showConsentBanner() {
         ad_personalization: state,
         analytics_storage: state,
       });
-      if (granted && typeof konfigurerGoogleAds === "function") konfigurerGoogleAds();
     }
     banner.remove();
   }
