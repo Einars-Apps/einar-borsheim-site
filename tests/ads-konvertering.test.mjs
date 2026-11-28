@@ -25,12 +25,22 @@ function rows(dataLayer) {
   return dataLayer.map((entry) => Array.from(entry));
 }
 
-test("uten samtykke settes ikke Google Ads-config", () => {
+test("uten samtykke lastes Ads-config med consent default denied", () => {
   const { dataLayer } = load("");
-  const commands = rows(dataLayer).map((row) => row.slice(0, 2).join(" "));
-  assert.equal(commands.includes("config AW-18535455222"), false);
-  assert.ok(commands.includes("config G-XCQTBQVK7C"));
-  assert.equal(rows(dataLayer)[0][2].ad_storage, "denied");
+  const flat = rows(dataLayer);
+  const commands = flat.map((row) => row.slice(0, 2).join(" "));
+  assert.equal(flat[0][0], "consent");
+  assert.equal(flat[0][1], "default");
+  assert.equal(flat[0][2].ad_storage, "denied");
+  assert.equal(flat[0][2].analytics_storage, "denied");
+  assert.equal(flat[0][2].ad_user_data, "denied");
+  assert.equal(flat[0][2].ad_personalization, "denied");
+  assert.equal(flat[0][2].wait_for_update, 500);
+  assert.equal(flat.some((row) => row[0] === "consent" && row[1] === "update"), false);
+  const ga = commands.indexOf("config G-XCQTBQVK7C");
+  const ads = commands.indexOf("config AW-18535455222");
+  assert.ok(ga > 0);
+  assert.ok(ads > ga);
 });
 
 test("med lagret samtykke kommer Ads-config etter granted", () => {
@@ -64,14 +74,15 @@ test("samtykke sender konvertering med etikett, verdi og valuta", () => {
   assert.doesNotMatch(source, /LABEL_/);
 });
 
-test("avslag sender ikke konvertering", () => {
+test("avslag holder consent denied og sender likevel konvertering", () => {
   const { dataLayer, window: root } = load("avslatt");
+  const flat = rows(dataLayer);
+  assert.equal(flat.some((row) => row[0] === "consent" && row[1] === "update" && row[2].ad_storage === "granted"), false);
+  assert.equal(flat.some((row) => row[0] === "config" && row[1] === "AW-18535455222"), true);
   const before = dataLayer.length;
   root.adsKonvertering("telefon");
-  root.adsKonvertering("epost");
-  root.adsKonvertering("skjema");
-  assert.equal(dataLayer.length, before);
-  assert.equal(rows(dataLayer).some((row) => row[1] === "AW-18535455222"), false);
+  assert.equal(dataLayer.length, before + 1);
+  assert.equal(Array.from(dataLayer.at(-1))[2].send_to, "AW-18535455222/rEGGCLPcxqsdEPazsoZF");
 });
 
 test("klikk og skjema kaller Ads ved siden av de gamle GA4-hendelsene", () => {
@@ -79,7 +90,8 @@ test("klikk og skjema kaller Ads ved siden av de gamle GA4-hendelsene", () => {
   assert.match(script, /adsKonvertering\("telefon"\)/);
   assert.match(script, /klikk_epost/);
   assert.match(script, /adsKonvertering\("epost"\)/);
-  assert.match(script, /konfigurerGoogleAds\(\)/);
+  assert.doesNotMatch(script, /konfigurerGoogleAds/);
+  assert.match(script, /gtag\("consent", "update"/);
   assert.match(form, /generate_lead/);
   assert.match(form, /adsKonvertering\("skjema"\)/);
   assert.doesNotMatch(readFileSync(new URL("../www/index.html", import.meta.url), "utf8"), /samtykke\.js/);
