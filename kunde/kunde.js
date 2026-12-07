@@ -20,6 +20,8 @@ import {
   ref,
   uploadBytes,
   getDownloadURL,
+  getMetadata,
+  listAll,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";
 import {
   PORTAL_PREVIEW_APP,
@@ -52,6 +54,7 @@ import { renderCostOverview, renderPaymentSummary } from "../www/js/cost-view.js
 import { householdAllocation, normalizeHouseholds } from "../www/js/households.js";
 import { renderHouseholdAllocation } from "../www/js/household-view.js";
 import { fdvDownloadOpen } from "../www/js/fdv.js";
+import { formatFileSize, reportDisplayName } from "../www/js/report-files.js";
 import { renderFdvWait } from "../www/js/fdv-view.js";
 import { portalSectionVisible } from "../www/js/portal-visibility.js";
 import { fillPortalNav, renderPortalNav } from "../www/js/portal-visibility-view.js";
@@ -285,6 +288,25 @@ function paintPayments() {
   }));
 }
 
+function reportLink(href, name) {
+  return el("div", { class: "k-stack" }, [
+    el("p", {}, reportDisplayName(name)),
+    el("a", {
+      class: "pdf-link",
+      href,
+      target: "_blank",
+      rel: "noopener",
+    }, "Åpne"),
+    el("a", {
+      class: "pdf-link",
+      href,
+      download: name || "rapport.pdf",
+      target: "_blank",
+      rel: "noopener",
+    }, "Last ned"),
+  ]);
+}
+
 function paintFdv() {
   const slot = document.getElementById("fdv-slot");
   if (!slot || !project) return;
@@ -294,29 +316,59 @@ function paintFdv() {
   }
   const path = String(project.pdfPath || "");
   const storagePath = path.startsWith(`projects/${projectId}/rapport/`) && path.endsWith(".pdf") ? path : "";
-  if (!storagePath) {
-    slot.replaceChildren(el("p", { class: "muted" }, "Sluttrapporten legges her når den er klar."));
-    return;
-  }
   const waiting = el("p", { class: "muted" }, "Henter FDV-dokumentasjonen…");
   slot.replaceChildren(waiting);
-  getDownloadURL(ref(storage, storagePath)).then((url) => {
-    const href = displayUrl(url);
+  const denied = (error) => error?.code === "storage/unauthorized" || error?.code === "storage/unauthenticated";
+  listAll(ref(storage, `projects/${projectId}/rapport`)).then(async (listed) => {
+    const files = [];
+    for (const item of listed.items || []) {
+      if (!String(item.name || "").toLowerCase().endsWith(".pdf")) continue;
+      const url = displayUrl(await getDownloadURL(item));
+      if (!url) continue;
+      let size = 0;
+      let updated = "";
+      try {
+        const meta = await getMetadata(item);
+        size = Number(meta.size) || 0;
+        updated = meta.updated || meta.timeCreated || "";
+      } catch {
+        /* størrelse er valgfri */
+      }
+      files.push({ name: item.name, url, size, updated, path: item.fullPath });
+    }
+    return files;
+  }).catch(async (error) => {
+    if (denied(error) || !storagePath) throw error;
+    const url = displayUrl(await getDownloadURL(ref(storage, storagePath)));
+    return url ? [{ name: storagePath.split("/").pop(), url, size: 0, updated: "", path: storagePath }] : [];
+  }).then((files) => {
     if (!slot.isConnected || !fdvDownloadOpen({ project, payments })) return;
-    if (!href) {
-      slot.replaceChildren(renderFdvWait());
+    const list = files || [];
+    if (storagePath && !list.some((file) => file.path === storagePath)) {
+      return getDownloadURL(ref(storage, storagePath)).then((url) => {
+        const href = displayUrl(url);
+        if (href) list.push({ name: storagePath.split("/").pop(), url: href, size: 0, updated: "", path: storagePath });
+        return list;
+      }).catch(() => list);
+    }
+    return list;
+  }).then((files) => {
+    if (!slot.isConnected || !fdvDownloadOpen({ project, payments })) return;
+    if (!files?.length) {
+      slot.replaceChildren(el("p", { class: "muted" }, "Sluttrapporten legges her når den er klar."));
       return;
     }
-    slot.replaceChildren(el("a", {
-      class: "pdf-link",
-      href,
-      target: "_blank",
-      rel: "noopener",
-    }, "Last ned FDV-dokumentasjon (PDF)"));
+    const stack = el("div", { class: "k-stack" });
+    for (const file of files) {
+      const meta = [formatWhen(file.updated), formatFileSize(file.size)].filter(Boolean).join(" · ");
+      const block = reportLink(file.url, file.name);
+      if (meta) block.insertBefore(el("p", { class: "muted" }, meta), block.children[1] || null);
+      stack.append(block);
+    }
+    slot.replaceChildren(stack);
   }).catch((error) => {
     if (!slot.isConnected) return;
-    const denied = error?.code === "storage/unauthorized" || error?.code === "storage/unauthenticated";
-    slot.replaceChildren(denied || !fdvDownloadOpen({ project, payments })
+    slot.replaceChildren(denied(error) || !fdvDownloadOpen({ project, payments })
       ? renderFdvWait()
       : el("p", { class: "muted" }, "Kunne ikke hente FDV-rapporten. Prøv igjen."));
   });
