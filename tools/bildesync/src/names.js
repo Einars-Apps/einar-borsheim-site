@@ -53,11 +53,13 @@ export function fileStamp(date) {
   return `${parts.year}-${parts.month}-${parts.day}_${parts.hour}${parts.minute}${parts.second}`;
 }
 
+export const PHOTO_AREA = "Bilder";
+
 export function photoDate(photo) {
-  return asDate(photo?.takenAt) || asDate(photo?.createdAt) || asDate(photo?.uploadedAt);
+  return toDate(photo?.takenAt) || toDate(photo?.createdAt) || toDate(photo?.uploadedAt);
 }
 
-function asDate(value) {
+export function toDate(value) {
   if (value == null || value === "") return null;
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
   if (typeof value.toDate === "function") {
@@ -156,5 +158,6 @@ export function planPhoto({ photo, docPath, projectName, projectId, reserved, no
     storagePath,
     fileName,
     folder: safeFolderName(projectName, id),
+    area: PHOTO_AREA,
   };
 }

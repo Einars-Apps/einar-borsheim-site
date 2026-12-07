@@ -37,6 +37,7 @@ test("filnavn bruker Oslo-tid, bildetekst og unngår kollisjon", () => {
     reserved,
   });
   assert.equal(plan.folder, "Hagen");
+  assert.equal(plan.area, "Bilder");
   assert.equal(plan.fileName, "2026-05-01_103045_groft_2.jpg");
   assert.equal(plan.storagePath, "projects/p1/media/IMG_1.jpg");
   assert.equal(withCollision("a.jpg", new Set()), "a.jpg");
