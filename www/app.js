@@ -88,6 +88,14 @@ import { changeText, costChanges, costReportText, customerSeesCost, liveCost, ne
 import { householdShareText, householdsForSave, householdShareError, normalizeHouseholds } from "./js/households.js";
 import { renderHouseholdEditor } from "./js/household-view.js";
 import { fdvDownloadOpen, fdvOpenReason, fdvReasonText } from "./js/fdv.js";
+import {
+  GENERATED_REPORT_NAME,
+  formatFileSize,
+  reportDisplayName,
+  reportPdfProblem,
+  reportStoragePath,
+  uniqueReportPdfName,
+} from "./js/report-files.js";
 import { renderFdvWait } from "./js/fdv-view.js";
 import { applyApprovedRequest } from "./js/requests.js";
 import { renderAdminRequests } from "./js/requests-view.js";
@@ -4213,6 +4221,43 @@ function mountForm(route) {
   });
 }
 
+async function listReportPdfs(projectId) {
+  const folder = storage.ref(`projects/${projectId}/rapport`);
+  const listed = await folder.listAll();
+  const files = [];
+  for (const item of listed.items) {
+    if (!String(item.name || "").toLowerCase().endsWith(".pdf")) continue;
+    let size = 0;
+    let updated = "";
+    try {
+      const meta = await item.getMetadata();
+      size = Number(meta.size) || 0;
+      updated = meta.updated || meta.timeCreated || "";
+    } catch (error) {
+      console.error(error);
+    }
+    files.push({
+      name: item.name,
+      path: item.fullPath,
+      size,
+      updated,
+      generated: item.name === GENERATED_REPORT_NAME,
+    });
+  }
+  files.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  return files;
+}
+
+function uploadReportPdf(storageRef, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const task = storageRef.put(file, { contentType: "application/pdf" });
+    task.on("state_changed", (snap) => {
+      const total = snap.totalBytes || file.size || 1;
+      onProgress?.(Math.min(100, Math.round((snap.bytesTransferred / total) * 100)));
+    }, reject, () => resolve(task.snapshot?.ref || storageRef));
+  });
+}
+
 function mountReport(route) {
   const root = el("div", { class: "screen" });
   main.append(root);
@@ -4233,6 +4278,9 @@ function mountReport(route) {
   let saveTimer;
   let reportRev = 0;
   let reportDirty = false;
+  const uploadStatus = el("p", { class: "meta" }, "");
+  const reportFiles = el("div", { class: "stack" });
+  const uploadButton = button("Last opp ferdig rapport (PDF)", { class: "btn btn-primary btn-block", icon: "file" });
   const pdfButton = button("Lag PDF og lagre i prosjektet", { class: "btn btn-primary btn-block", icon: "file" });
   pdfButton.addEventListener("click", async () => {
     const project = projectById(route.projectId);
@@ -4241,6 +4289,7 @@ function mountReport(route) {
     pdfButton.textContent = "Lager PDF…";
     try {
       const outcome = await saveReportPdf({ ...project, reportText: text.value }, text.value);
+      await paintReportFiles();
       toast(outcome.skipped
         ? `Rapporten er lagret. ${outcome.skipped} ${outcome.skipped === 1 ? "bilde" : "bilder"} ble hoppet over.`
         : "Rapporten er lagret i prosjektet");
@@ -4266,6 +4315,13 @@ function mountReport(route) {
     pdfButton,
     pdfLine,
     el("section", { class: "card continue" }, [
+      el("h2", { class: "h-app" }, "Ferdig rapport"),
+      el("p", { class: "meta" }, "Last opp en PDF du har laget selv. Den lagres med prosjektet og vises for kunden når nedlastingen under er åpen. PDF-en som lages i appen blir ikke overskrevet."),
+      uploadButton,
+      uploadStatus,
+      reportFiles,
+    ]),
+    el("section", { class: "card continue" }, [
       el("h2", { class: "h-app" }, "FDV for kunden"),
       el("p", { class: "meta" }, "Kunden ser FDV-rapporten i dokumentasjonen. Nedlastingen åpnes når prosjektet er ferdig og sluttoppgjøret er på plass. Bilder og andre dokumenter er åpne som før."),
       fdvSlot,
@@ -4285,6 +4341,108 @@ function mountReport(route) {
       : "PDF er ikke lagret i prosjektet ennå.";
     fdvSlot.replaceChildren(reason === "locked" ? renderFdvWait() : el("p", { class: "meta" }, fdvReasonText(reason)));
   }
+
+  async function paintReportFiles() {
+    reportFiles.replaceChildren(el("p", { class: "meta" }, "Henter rapporter…"));
+    let files = [];
+    try {
+      files = await listReportPdfs(route.projectId);
+    } catch (error) {
+      console.error(error);
+      reportFiles.replaceChildren(el("p", { class: "meta" }, "Kunne ikke hente rapportene."));
+      return;
+    }
+    reportFiles.replaceChildren();
+    if (!files.length) {
+      reportFiles.append(el("p", { class: "meta" }, "Ingen PDF er lagret i prosjektet ennå."));
+      return;
+    }
+    for (const file of files) {
+      const when = formatWhen(file.updated);
+      const size = formatFileSize(file.size);
+      const row = el("article", { class: "card continue" }, [
+        el("h3", { class: "h-app" }, reportDisplayName(file.name)),
+        el("p", { class: "meta" }, [when, size].filter(Boolean).join(" · ")),
+      ]);
+      const actions = el("div", { class: "action-row" });
+      actions.append(button("Åpne", {
+        class: "btn btn-ghost",
+        onClick: async () => {
+          try {
+            const url = await storage.ref(file.path).getDownloadURL();
+            window.open(url, "_blank", "noopener");
+          } catch (error) {
+            console.error(error);
+            toast("Kunne ikke åpne rapporten");
+          }
+        },
+      }));
+      actions.append(button("Slett", {
+        class: "btn btn-danger",
+        onClick: async () => {
+          const label = reportDisplayName(file.name);
+          if (!window.confirm(`Slette rapporten «${label}»?`)) return;
+          try {
+            await storage.ref(file.path).delete();
+            const project = projectById(route.projectId);
+            if (project?.pdfPath === file.path) {
+              await db.collection("projects").doc(route.projectId).update({
+                pdfUrl: "",
+                pdfPath: "",
+                updatedAt: stamp(),
+              });
+            }
+            toast("Rapporten er slettet");
+            await paintReportFiles();
+          } catch (error) {
+            console.error(error);
+            toast("Kunne ikke slette rapporten");
+          }
+        },
+      }));
+      row.append(actions);
+      reportFiles.append(row);
+    }
+  }
+
+  uploadButton.addEventListener("click", async () => {
+    let files = [];
+    try {
+      files = await chooseFiles({ accept: "application/pdf,.pdf" });
+    } catch (error) {
+      if (isCancel(error) || error?.code === "cancel") return;
+      console.error(error);
+      toast("Kunne ikke velge filen");
+      return;
+    }
+    const file = files[0];
+    const problem = reportPdfProblem(file);
+    if (problem) {
+      toast(problem);
+      return;
+    }
+    uploadButton.disabled = true;
+    uploadStatus.textContent = "Laster opp 0 %";
+    try {
+      const existing = await listReportPdfs(route.projectId).catch(() => []);
+      const filename = uniqueReportPdfName(file.name, existing.map((item) => item.name));
+      const path = reportStoragePath(route.projectId, filename);
+      await uploadReportPdf(storage.ref(path), file, (percent) => {
+        uploadStatus.textContent = `Laster opp ${percent} %`;
+      });
+      uploadStatus.textContent = "Rapporten er lagret i prosjektet.";
+      toast("Rapporten er lastet opp");
+      await paintReportFiles();
+    } catch (error) {
+      console.error(error);
+      uploadStatus.textContent = "Opplastingen ble ikke fullført.";
+      toast(online ? "Kunne ikke laste opp PDF-en" : "Opplasting trenger nett");
+    } finally {
+      uploadButton.disabled = false;
+    }
+  });
+
+  paintReportFiles().catch((error) => console.error(error));
 
   unlock.addEventListener("change", async () => {
     try {
