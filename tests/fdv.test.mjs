@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  FDV_FETCH_ERROR,
   FDV_LOCKED_TEXT,
   fdvDownloadOpen,
   fdvOpenReason,
@@ -53,6 +54,7 @@ test("manuell opplåsing åpner nedlastingen, og låst tekst er fast", () => {
   assert.equal(fdvOpenReason({ project: { fdvUnlocked: true, status: "aktiv" }, payments: [] }), "override");
   assert.equal(fdvReasonText("locked"), FDV_LOCKED_TEXT);
   assert.equal(FDV_LOCKED_TEXT, "FDV-rapporten blir tilgjengelig her når prosjektet er ferdig og sluttoppgjøret er på plass. Takk for et godt samarbeid!");
+  assert.equal(FDV_FETCH_ERROR, "Kunne ikke hente FDV-rapporten akkurat nå");
   assert.equal(FDV_LOCKED_TEXT.includes("ubetalt"), false);
   assert.match(fdvReasonText("override"), /manuelt/);
   assert.match(fdvReasonText("sluttfaktura"), /sluttfakturaen er betalt/);

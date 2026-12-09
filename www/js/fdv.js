@@ -1,4 +1,5 @@
 export const FDV_LOCKED_TEXT = "FDV-rapporten blir tilgjengelig her når prosjektet er ferdig og sluttoppgjøret er på plass. Takk for et godt samarbeid!";
+export const FDV_FETCH_ERROR = "Kunne ikke hente FDV-rapporten akkurat nå";
 
 export function paymentIsPaid(payment) {
   return payment?.status !== "sendt";

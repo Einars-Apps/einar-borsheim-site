@@ -92,9 +92,14 @@ import {
   GENERATED_REPORT_NAME,
   formatFileSize,
   reportDisplayName,
+  reportFileRecord,
+  reportFilesFromListing,
+  reportFilesMissing,
   reportPdfProblem,
   reportStoragePath,
   uniqueReportPdfName,
+  withReportFile,
+  withoutReportFile,
 } from "./js/report-files.js";
 import { renderFdvWait } from "./js/fdv-view.js";
 import { applyApprovedRequest } from "./js/requests.js";
@@ -1245,11 +1250,23 @@ async function saveReportPdf(project, reportText) {
   await storage.ref(path).put(result.blob, { contentType: "application/pdf" });
   const pdfUrl = await storage.ref(path).getDownloadURL();
   const saved = { ...named, pdfUrl, pdfPath: path, reportText };
-  await db.collection("projects").doc(project.id).update({
-    pdfUrl,
-    pdfPath: path,
-    pdfUpdatedAt: stamp(),
-    updatedAt: stamp(),
+  const reportRef = db.collection("projects").doc(project.id);
+  const record = reportFileRecord({
+    path,
+    name: GENERATED_REPORT_NAME,
+    uploadedAt: firebase.firestore.Timestamp.now(),
+  });
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(reportRef);
+    const current = snap.exists ? snap.data() : {};
+    const patch = {
+      pdfUrl,
+      pdfPath: path,
+      pdfUpdatedAt: stamp(),
+      updatedAt: stamp(),
+    };
+    if (record) patch.reportFiles = withReportFile(current?.reportFiles, record);
+    tx.update(reportRef, patch);
   });
   await syncFdvFlag(project.id);
   await maybeQueueReportMail(saved);
@@ -4384,14 +4401,21 @@ function mountReport(route) {
           if (!window.confirm(`Slette rapporten «${label}»?`)) return;
           try {
             await storage.ref(file.path).delete();
-            const project = projectById(route.projectId);
-            if (project?.pdfPath === file.path) {
-              await db.collection("projects").doc(route.projectId).update({
-                pdfUrl: "",
-                pdfPath: "",
+            const projectRef = db.collection("projects").doc(route.projectId);
+            await db.runTransaction(async (tx) => {
+              const snap = await tx.get(projectRef);
+              if (!snap.exists) return;
+              const data = snap.data() || {};
+              const patch = {
+                reportFiles: withoutReportFile(data.reportFiles, file.path),
                 updatedAt: stamp(),
-              });
-            }
+              };
+              if (data.pdfPath === file.path) {
+                patch.pdfUrl = "";
+                patch.pdfPath = "";
+              }
+              tx.update(projectRef, patch);
+            });
             toast("Rapporten er slettet");
             await paintReportFiles();
           } catch (error) {
@@ -4430,6 +4454,17 @@ function mountReport(route) {
       await uploadReportPdf(storage.ref(path), file, (percent) => {
         uploadStatus.textContent = `Laster opp ${percent} %`;
       });
+      const record = reportFileRecord({
+        path,
+        name: filename,
+        uploadedAt: firebase.firestore.Timestamp.now(),
+      });
+      if (record) {
+        await db.collection("projects").doc(route.projectId).update({
+          reportFiles: firebase.firestore.FieldValue.arrayUnion(record),
+          updatedAt: stamp(),
+        });
+      }
       uploadStatus.textContent = "Rapporten er lagret i prosjektet.";
       toast("Rapporten er lastet opp");
       await paintReportFiles();
@@ -4459,11 +4494,31 @@ function mountReport(route) {
     }
   });
 
+  let reportListSynced = false;
+  async function backfillReportFiles(data) {
+    if (reportListSynced || !reportFilesMissing(data)) return;
+    reportListSynced = true;
+    try {
+      const listed = await listReportPdfs(route.projectId);
+      const records = reportFilesFromListing(route.projectId, listed);
+      const ref = db.collection("projects").doc(route.projectId);
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists || !reportFilesMissing(snap.data())) return;
+        tx.update(ref, { reportFiles: records, updatedAt: stamp() });
+      });
+    } catch (error) {
+      reportListSynced = false;
+      console.error(error);
+    }
+  }
+
   subs.push(db.collection("projects").doc(route.projectId).onSnapshot((snap) => {
     if (!snap.exists) return;
     const data = snap.data();
     if (!reportDirty && document.activeElement !== text) text.value = data.reportText || "";
     paintReportFdv(data);
+    backfillReportFiles(data);
   }));
   subs.push(db.collection("projects").doc(route.projectId).collection("payments").onSnapshot((snap) => {
     reportPayments = snap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
