@@ -429,7 +429,8 @@ function paintAllocation() {
     showTotal: Boolean(showTotal && summary),
     showPayments,
   });
-  slot.replaceChildren(node || el("p", { class: "muted" }, ""));
+  const lead = demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.fordeling) : null;
+  slot.replaceChildren(...[lead, node || (lead ? null : el("p", { class: "muted" }, ""))].filter(Boolean));
 }
 
 function paintRequests() {
@@ -490,6 +491,7 @@ function render() {
   viewProject.append(el("section", { class: "k-card k-stack" }, [
     el("p", { class: "muted" }, "Ditt prosjekt"),
     el("h1", {}, project.name || "Prosjekt"),
+    demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.prosjekt) : null,
     customerName ? el("p", { class: "customer-name" }, customerName) : null,
     project.description ? el("p", { class: "pre" }, project.description) : null,
     project.address ? el("p", { class: "muted" }, project.address) : null,
@@ -511,12 +513,14 @@ function render() {
   if (docsOn) {
     const documentation = el("section", { class: "k-card k-stack", id: "seksjon-dokumentasjon" }, [
       el("h2", {}, "Dokumentasjon"),
+      demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.dokumentasjon) : null,
       el("h3", {}, "FDV-rapport"),
       el("div", { id: "fdv-slot" }),
     ]);
     if (reportCopy) {
       documentation.append(
         el("h3", {}, "Arbeid utført"),
+        demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.arbeid) : null,
         el("p", { class: "pre" }, reportCopy),
       );
     }
@@ -560,7 +564,15 @@ function render() {
     if (!portalSectionVisible(project, flag)) continue;
     const rows = items.filter((item) => item.kind === kind && item.approved === true && !isOfferItem(item));
     if (!rows.length) continue;
-    const section = el("section", { class: "k-card k-stack", id: sectionId }, [el("h2", {}, title)]);
+    const sectionNotes = {
+      tilbud: DEMO_SECTION_NOTES.tilbudNotat,
+      endring: DEMO_SECTION_NOTES.endringer,
+      avvik: DEMO_SECTION_NOTES.avvik,
+    };
+    const section = el("section", { class: "k-card k-stack", id: sectionId }, [
+      el("h2", {}, title),
+      demo() ? el("p", { class: "muted demo-note" }, sectionNotes[kind]) : null,
+    ]);
     for (const item of rows) section.append(itemCard(item));
     viewProject.append(section);
   }
@@ -658,6 +670,7 @@ function itemCard(item, showStatus = false) {
 function commentForm(itemId) {
   const input = el("textarea", { rows: "2", maxlength: "2000", placeholder: "Legg til en kommentar" });
   const form = el("form", { class: "k-stack" }, [
+    demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.kommentar) : null,
     input,
     mic(input),
     el("button", { type: "submit", class: "btn btn-ghost" }, "Send kommentar"),
@@ -781,6 +794,28 @@ function galleryPager(view) {
   return bar;
 }
 
+function appendPhotoGallery(host, photos, all) {
+  const steps = demo()
+    ? [...new Set(photos.map((photo) => String(photo.step || "").trim()).filter(Boolean))]
+    : [];
+  if (steps.length < 1) {
+    const figures = portalFigures(photos, all);
+    if (figures) host.append(figures);
+    return;
+  }
+  const loose = photos.filter((photo) => !String(photo.step || "").trim());
+  if (loose.length) {
+    const figures = portalFigures(loose, all);
+    if (figures) host.append(figures);
+  }
+  for (const step of steps) {
+    host.append(el("h3", {}, step));
+    host.append(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.bildesteg));
+    const figures = portalFigures(photos.filter((photo) => String(photo.step || "").trim() === step), all);
+    if (figures) host.append(figures);
+  }
+}
+
 function paintPortalPhotos() {
   const flat = portalFlat();
   const photosOn = portalSectionVisible(project, "bilder");
@@ -794,8 +829,7 @@ function paintPortalPhotos() {
     host.hidden = !photosOn || (gallery.length === 0 && !demo());
     host.replaceChildren(el("h2", {}, "Bilder"));
     if (demo()) host.append(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.bilder));
-    const figures = portalFigures(view.photos, gallery);
-    if (figures) host.append(figures);
+    appendPhotoGallery(host, view.photos, gallery);
     if (galleryShowsPager(gallery.length, pageSize)) host.append(galleryPager(view));
   }
   const shown = new Set(gallery.map(photoKey));
@@ -1185,6 +1219,7 @@ function documentSection() {
   });
   return el("section", { class: "k-card k-stack" }, [
     el("h2", {}, "Dokumenter"),
+    demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.dokumenter) : null,
     el("p", { class: "muted" }, "Tegninger, oppdateringer og tilbud. Det du laster opp venter til Einar har sett det."),
     list,
     form,

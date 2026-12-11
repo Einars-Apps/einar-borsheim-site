@@ -23,12 +23,26 @@ test("vurderingen viser bare fornavn, postnr og kommune", () => {
   assert.equal(reviewByline({ reviewer: { firstName: "Ola" } }), "Ola");
   assert.equal(reviewByline({}), "");
   assert.equal(DEMO_BANNER.includes("eksempelprosjekt"), true);
+  assert.equal(/testprosjekt/i.test(readFileSync("www/js/demo.js", "utf8")), false);
+  assert.equal(/testprosjekt/i.test(readFileSync("kunde/kunde.js", "utf8")), false);
   assert.equal(DEMO_SECTION_NOTES.kostnad.includes("Rund sum"), true);
-  assert.equal(DEMO_SECTION_NOTES.meldinger, "Låst i eksempelprosjektet.");
-  assert.equal(DEMO_SECTION_NOTES.grunnlag, DEMO_SECTION_NOTES.meldinger);
-  assert.equal(DEMO_SECTION_NOTES.foresporsler, DEMO_SECTION_NOTES.meldinger);
-  assert.match(DEMO_FDV_NOTE, /eksempelrapport/);
+  assert.equal(DEMO_FDV_NOTE, "Her kan du laste ned FDV-rapporten som eksempel. I et ekte prosjekt er den låst til jobben er meldt ferdig og sluttoppgjøret er på plass.");
+  assert.match(DEMO_SECTION_NOTES.meldinger, /sende meldinger direkte til meg/);
+  assert.match(DEMO_SECTION_NOTES.meldinger, /Låst i eksempelprosjektet\.$/);
+  assert.match(DEMO_SECTION_NOTES.foresporsler, /be om endringer eller tillegg/);
+  assert.match(DEMO_SECTION_NOTES.grunnlag, /laste opp tegninger og dokumenter/);
+  assert.match(DEMO_SECTION_NOTES.kommentar, /kommentar under bildet/);
   assert.equal(DEMO_GUIDE_TITLE, "Slik leser du denne siden");
+  const portal = readFileSync("kunde/kunde.js", "utf8");
+  for (const key of [
+    "prosjekt", "kostnad", "tillegg", "tilbud", "tilbudNotat", "endringer", "avvik",
+    "betalinger", "fordeling", "bilder", "bildesteg", "hms", "dokumentasjon", "arbeid",
+    "dokumenter", "grunnlag", "meldinger", "foresporsler", "kommentar", "vurdering",
+  ]) {
+    assert.equal(typeof DEMO_SECTION_NOTES[key], "string");
+    assert.equal(DEMO_SECTION_NOTES[key].includes("testprosjekt"), false);
+    assert.match(portal, new RegExp(`DEMO_SECTION_NOTES\\.${key}\\b`));
+  }
 });
 
 test("eksempelprosjektet er lesemodus, og reglene stopper bare kundens skriving", () => {
