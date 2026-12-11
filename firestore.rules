@@ -14,6 +14,11 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid));
     }
 
+    // Eksempelprosjektet er bare til lesing for kunden. Admin kan fortsatt skrive.
+    function notDemo(projectId) {
+      return get(/databases/$(database)/documents/projects/$(projectId)).data.get('isDemo', false) != true;
+    }
+
     // Prosjektet er merket som offentlig referanse (brukes for eldre bilder).
     function isPublic(projectId) {
       return get(/databases/$(database)/documents/projects/$(projectId)).data.get('public', false) == true;
@@ -410,7 +415,7 @@ service cloud.firestore {
           || (hasAccess(projectId) && resource.data.approved == true)
           || (isPublic(projectId) && resource.data.approved == true);
         allow create: if isAdmin()
-          || (hasAccess(projectId) && request.resource.data.approved == false);
+          || (hasAccess(projectId) && notDemo(projectId) && request.resource.data.approved == false);
         allow update, delete: if isAdmin();
 
         match /comments/{commentId} {
@@ -419,6 +424,7 @@ service cloud.firestore {
             || (hasAccess(projectId) && resource.data.createdBy == request.auth.uid);
           allow create: if isAdmin()
             || (hasAccess(projectId)
+                && notDemo(projectId)
                 && validCustomerComment()
                 && get(/databases/$(database)/documents/projects/$(projectId)/photos/$(photoId)).data.approved == true
                 && get(/databases/$(database)/documents/projects/$(projectId)/photos/$(photoId)).data.trashed != true);
@@ -431,9 +437,9 @@ service cloud.firestore {
           || (hasAccess(projectId) && resource.data.approved == true)
           || (hasAccess(projectId) && resource.data.createdBy == request.auth.uid);
         allow create: if isAdmin()
-          || (hasAccess(projectId) && (validCustomerPost() || validCustomerRating()));
+          || (hasAccess(projectId) && notDemo(projectId) && (validCustomerPost() || validCustomerRating()));
         allow update: if isAdmin()
-          || (hasAccess(projectId) && validCustomerDecision());
+          || (hasAccess(projectId) && notDemo(projectId) && validCustomerDecision());
         allow delete: if isAdmin();
 
         match /photos/{photoId} {
@@ -445,6 +451,7 @@ service cloud.firestore {
             || (hasAccess(projectId) && resource.data.createdBy == request.auth.uid);
           allow create: if isAdmin()
             || (hasAccess(projectId)
+                && notDemo(projectId)
                 && validCustomerPhoto(projectId)
                 && parentIsOpenCustomerItem(projectId, itemId));
           allow update, delete: if isAdmin();
@@ -456,6 +463,7 @@ service cloud.firestore {
             || (hasAccess(projectId) && resource.data.createdBy == request.auth.uid);
           allow create: if isAdmin()
             || (hasAccess(projectId)
+                && notDemo(projectId)
                 && validCustomerComment()
                 && customerCanSeeItem(projectId, itemId));
           allow update, delete: if isAdmin();
@@ -477,7 +485,7 @@ service cloud.firestore {
           || (hasAccess(projectId) && resource.data.approved == true)
           || (hasAccess(projectId) && resource.data.source == 'customer');
         allow create: if isAdmin()
-          || (hasAccess(projectId) && validCustomerDocument(projectId));
+          || (hasAccess(projectId) && notDemo(projectId) && validCustomerDocument(projectId));
         allow update, delete: if isAdmin();
       }
 
@@ -519,9 +527,9 @@ service cloud.firestore {
       match /requests/{requestId} {
         allow read: if isAdmin()
           || (hasAccess(projectId) && resource.data.createdBy == request.auth.uid);
-        allow create: if hasAccess(projectId) && validCustomerRequest();
+        allow create: if hasAccess(projectId) && notDemo(projectId) && validCustomerRequest();
         allow update: if isAdmin()
-          || (hasAccess(projectId) && validCustomerRequestDecision());
+          || (hasAccess(projectId) && notDemo(projectId) && validCustomerRequestDecision());
         allow delete: if isAdmin();
       }
 
@@ -536,7 +544,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isAdmin() || hasAccess(projectId);
         allow create: if (isAdmin() && validMessage(projectId, 'admin'))
-          || (hasAccess(projectId) && validMessage(projectId, 'customer'));
+          || (hasAccess(projectId) && notDemo(projectId) && validMessage(projectId, 'customer'));
         allow update, delete: if isAdmin();
       }
     }

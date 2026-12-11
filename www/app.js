@@ -2132,7 +2132,11 @@ function mountProjects() {
         el("p", { class: "meta" }, "Fortsett"),
         el("h2", {}, first.name),
         el("p", { class: "meta" }, [first.address, first.customerName].filter(Boolean).join(" · ") || "Åpne prosjektet eller ta et bilde"),
-        first.fikenProjectId ? el("div", { class: "pills" }, [pill("Fiken")]) : null,
+        el("div", { class: "pills" }, [
+          pill(phaseLabel(first), first.status === "tilbud" ? "pill-warn" : ""),
+          first.isDemo === true ? pill("Eksempel") : null,
+          first.fikenProjectId ? pill("Fiken") : null,
+        ]),
         el("div", { class: "action-row" }, [
           button("Ta bilde", {
             class: "btn btn-primary",
@@ -2157,6 +2161,7 @@ function mountProjects() {
           el("span", { class: "row-text" }, [project.customerName, project.address].filter(Boolean).join(" · ")),
           el("span", { class: "pills" }, [
             pill(phaseLabel(project), project.status === "tilbud" ? "pill-warn" : ""),
+            project.isDemo === true ? pill("Eksempel") : null,
             project.fikenProjectId ? pill("Fiken") : null,
             project.public ? pill("Referanse") : null,
             waiting ? pill(`${waiting} venter`, "pill-warn") : null,
@@ -2443,6 +2448,7 @@ function mountProject(route) {
     const info = el("section", { class: "card continue" }, [
       el("div", { class: "pills" }, [
         pill(phaseLabel(project), project.status === "tilbud" ? "pill-warn" : ""),
+        project.isDemo === true ? pill("Eksempel") : null,
         project.public ? pill("Offentlig referanse") : null,
         pendingKunde ? pill(`${pendingKunde} fra kunde`, "pill-warn") : null,
         pendingRating ? pill(`${pendingRating} vurdering`, "pill-warn") : null,
@@ -3789,7 +3795,7 @@ function mountItem(route) {
       }));
       if (data.approvalRequested) head.append(el("p", { class: "meta" }, approvalLine(data) || "Vises for kunden som informasjon"));
     }
-    if (data.approved !== false) {
+    if (data.approved !== false && project?.isDemo !== true) {
       const box = el("input", { type: "checkbox" });
       box.checked = data.reference === true;
       box.addEventListener("change", async () => {
@@ -4135,7 +4141,11 @@ function mountForm(route) {
       fill(description, data.description);
       fill(publicLocation, data.publicLocation);
       fill(publicSummary, data.publicSummary);
-      if (document.activeElement !== isPublic) isPublic.checked = data.public === true;
+      if (data.isDemo === true) {
+        isPublic.checked = false;
+        isPublic.disabled = true;
+        isPublic.closest("label").hidden = true;
+      } else if (document.activeElement !== isPublic) isPublic.checked = data.public === true;
       if (document.activeElement !== showGps) showGps.checked = data.showGpsInReport !== false;
       if (document.activeElement !== templateSelect) templateSelect.value = data.templateId || "";
       save.disabled = false;
@@ -4204,7 +4214,7 @@ function mountForm(route) {
         ...common,
         publicLocation: publicLocation.value.trim(),
         publicSummary: publicSummary.value.trim(),
-        public: isPublic.checked,
+        public: source.isDemo === true ? false : isPublic.checked,
         showGpsInReport: showGps.checked,
       };
       if (nameFields.reportText != null) patch.reportText = nameFields.reportText;
@@ -4222,11 +4232,15 @@ function mountForm(route) {
       await db.collection("projects").doc(route.projectId).update(patch);
       applyCustomerName({ id: route.projectId }, nameFields);
       let published = true;
-      try {
-        await publishReference(route.projectId);
-      } catch (publishError) {
-        console.error(publishError);
-        published = false;
+      if (source.isDemo === true) {
+        published = true;
+      } else {
+        try {
+          await publishReference(route.projectId);
+        } catch (publishError) {
+          console.error(publishError);
+          published = false;
+        }
       }
       toast(published ? "Lagret" : "Prosjektet er lagret, men den offentlige siden ble ikke oppdatert");
       history.back();
