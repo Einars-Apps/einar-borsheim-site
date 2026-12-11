@@ -21,6 +21,7 @@ export const DEMO_SECTION_NOTES = {
   endringer: "Her skriver jeg hva som er endret underveis.",
   avvik: "Her står avvik fra det vi avtalte, så du ser hva som ble annerledes.",
   betalinger: "Her ser du delfakturaer og sluttfaktura, og hva som er betalt.",
+  prisoppsummering: "Her samler jeg ferdigstilt pris, det som gjenstår, totalen og det som er påløpt. Beløpene i eksempelprosjektet er oppdiktet.",
   fordeling: "Hvis flere deler på regningen, ser du her din del.",
   bilder: "Her ser du bildene jeg tar underveis, steg for steg. Under hvert bilde står steget det hører til.",
   bildesteg: "Slik så det ut på dette steget.",

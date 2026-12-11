@@ -50,7 +50,7 @@ import {
   offerTypeLabel,
 } from "../www/js/offers.js";
 import { changeText, customerSeesCost, liveCost } from "../www/js/cost.js";
-import { renderCostOverview, renderPaymentSummary } from "../www/js/cost-view.js";
+import { renderCostOverview, renderCustomerPriceSummary, renderPaymentSummary } from "../www/js/cost-view.js";
 import { householdAllocation, normalizeHouseholds } from "../www/js/households.js";
 import { renderHouseholdAllocation } from "../www/js/household-view.js";
 import {
@@ -278,12 +278,25 @@ function paintCost() {
     showPayments: false,
     payments,
   }));
+  paintPriceSummary();
   if (!demo()) return;
   slot.prepend(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.kostnad));
   const tillegg = [...slot.querySelectorAll("h3")].find((node) => node.textContent === "Andre tillegg");
   const note = el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.tillegg);
   if (tillegg) tillegg.after(note);
   else slot.append(note);
+}
+
+function paintPriceSummary() {
+  const slot = document.getElementById("price-summary-slot");
+  if (!slot) return;
+  const summary = liveCost({
+    cost: costState,
+    prices: {},
+    items: mergedItems(),
+    requests,
+  });
+  slot.replaceChildren(renderCustomerPriceSummary(summary));
 }
 
 function paintPayments() {
@@ -501,6 +514,14 @@ function render() {
   if (showPay) {
     viewProject.append(el("section", { class: "k-card k-stack", id: "payment-card" }, [
       el("div", { id: "payment-slot" }),
+    ]));
+  }
+  if (showCost) {
+    viewProject.append(el("section", { class: "k-card k-stack", id: "seksjon-prisoppsummering" }, [
+      el("h2", {}, "Prisoppsummering"),
+      el("p", { class: "muted" }, "Kort oversikt over hva som er gjort, hva som gjenstår og totalprisen."),
+      demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.prisoppsummering) : null,
+      el("div", { id: "price-summary-slot" }),
     ]));
   }
   if (hasHouseholds && (showPay || showCost)) {

@@ -35,6 +35,19 @@ import {
 import { buildCustomerHistory, customerPostSummary, unitWord } from "./cost-history.js";
 import { formatDay } from "./logic.js";
 
+export function renderCustomerPriceSummary(summary) {
+  const lockedEx = summary?.finalized?.exVat || 0;
+  const lockedInc = summary?.finalized?.incVat || 0;
+  const compared = customerOfferDifference(summary);
+  return el("div", { class: "price-summary" }, [
+    lockedEx || lockedInc ? moneyLine("Ferdigstilt pris (ferdige poster)", lockedEx, lockedInc) : null,
+    moneyLine("Gjenstår (estimert)", summary?.remaining?.exVat || 0, summary?.remaining?.incVat || 0),
+    moneyLine("Totalt", summary?.estimated?.exVat || 0, summary?.estimated?.incVat || 0),
+    moneyLine("Påløpt hittil", summary?.incurred?.exVat || 0, summary?.incurred?.incVat || 0),
+    el("p", { class: "meta" }, `Differanse mot opprinnelig tilbud: ${signedKr(compared.exVat)} eks. mva, ${signedKr(compared.incVat)} inkl. mva`),
+  ]);
+}
+
 function moneyLine(label, exVat, incVat) {
   return el("p", { class: "cost-money" }, `${label}: ${formatKr(exVat)} eks. mva, ${formatKr(incVat)} inkl. mva`);
 }
@@ -893,11 +906,6 @@ export function renderCostOverview({
       ...changeParts,
       el("h3", { class: "h-app" }, "Nåværende situasjon"),
       lines,
-      lockedEx || lockedInc ? moneyLine("Ferdigstilt pris (ferdige poster)", lockedEx, lockedInc) : null,
-      moneyLine("Gjenstår (estimert)", summary.remaining?.exVat || 0, summary.remaining?.incVat || 0),
-      moneyLine("Totalt", summary.estimated.exVat, summary.estimated.incVat),
-      moneyLine("Påløpt hittil", summary.incurred.exVat, summary.incurred.incVat),
-      el("p", { class: "meta" }, `Differanse mot opprinnelig tilbud: ${signedKr(compared.exVat)} eks. mva, ${signedKr(compared.incVat)} inkl. mva`),
     ]);
   }
 
