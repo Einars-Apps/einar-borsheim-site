@@ -36,7 +36,7 @@ test("vurderingen viser bare fornavn, postnr og kommune", () => {
   const portal = readFileSync("kunde/kunde.js", "utf8");
   for (const key of [
     "prosjekt", "kostnad", "tillegg", "tilbud", "tilbudNotat", "endringer", "avvik",
-    "betalinger", "fordeling", "bilder", "bildesteg", "hms", "dokumentasjon", "arbeid",
+    "betalinger", "prisoppsummering", "fordeling", "bilder", "bildesteg", "hms", "dokumentasjon", "arbeid",
     "dokumenter", "grunnlag", "meldinger", "foresporsler", "kommentar", "vurdering",
   ]) {
     assert.equal(typeof DEMO_SECTION_NOTES[key], "string");
