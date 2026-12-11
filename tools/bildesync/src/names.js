@@ -55,6 +55,10 @@ export function fileStamp(date) {
 
 export const PHOTO_AREA = "Bilder";
 
+export function isDemoProject(data) {
+  return data?.isDemo === true;
+}
+
 export function photoDate(photo) {
   return toDate(photo?.takenAt) || toDate(photo?.createdAt) || toDate(photo?.uploadedAt);
 }

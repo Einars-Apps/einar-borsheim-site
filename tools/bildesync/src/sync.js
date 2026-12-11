@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { PHOTO_AREA, originalStoragePath, osloParts, planPhoto, projectIdFromPhotoPath, safeFolderName, storagePathFromUrl } from "./names.js";
+import { PHOTO_AREA, isDemoProject, originalStoragePath, osloParts, planPhoto, projectIdFromPhotoPath, safeFolderName, storagePathFromUrl } from "./names.js";
 import { needsDownload, selectDocuments } from "./docs.js";
 import { placeDownloadedFile, reservedNames } from "./files.js";
 import { loadState, saveState } from "./state.js";
@@ -120,8 +120,13 @@ async function main() {
     const bucket = admin.storage().bucket();
     const projects = await db.collection("projects").get();
     const names = new Map();
+    const demoIds = new Set();
     const reportHints = new Map();
     projects.forEach((doc) => {
+      if (isDemoProject({ isDemo: doc.get("isDemo") })) {
+        demoIds.add(doc.id);
+        return;
+      }
       names.set(doc.id, String(doc.get("name") || ""));
       const pdfPath = String(doc.get("pdfPath") || "").replace(/^\/+/, "");
       if (pdfPath) reportHints.set(doc.id, pdfPath);
@@ -134,7 +139,7 @@ async function main() {
       const data = doc.data() || {};
       const projectId = projectIdFromPhotoPath(doc.ref.path);
       const storagePath = originalStoragePath(data);
-      if (!projectId || data.trashed === true || !storagePath || state.paths.has(storagePath)) {
+      if (!projectId || demoIds.has(projectId) || data.trashed === true || !storagePath || state.paths.has(storagePath)) {
         skipped += 1;
         continue;
       }

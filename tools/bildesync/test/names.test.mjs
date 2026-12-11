@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  isDemoProject,
   extensionOf,
   fileStamp,
   originalStoragePath,
@@ -12,6 +13,12 @@ import {
 } from "../src/names.js";
 
 const oslo = new Date("2026-05-01T08:30:45.000Z");
+
+test("eksempelprosjekt synkes ikke", () => {
+  assert.equal(isDemoProject({ isDemo: true }), true);
+  assert.equal(isDemoProject({ isDemo: false }), false);
+  assert.equal(isDemoProject({}), false);
+});
 
 test("slug og prosjektmappe tåler norske tegn og windows-tegn", () => {
   assert.equal(slug("Grøft ved åsen"), "groft-ved-asen");

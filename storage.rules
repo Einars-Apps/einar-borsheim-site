@@ -12,6 +12,10 @@ service firebase.storage {
         && firestore.exists(/databases/(default)/documents/projects/$(projectId)/access/$(request.auth.uid));
     }
 
+    function notDemo(projectId) {
+      return firestore.get(/databases/(default)/documents/projects/$(projectId)).data.get('isDemo', false) != true;
+    }
+
     // Appen setter feltet når sluttfakturaen er betalt, eller når Einar låser opp FDV manuelt.
     function fdvReleased(projectId) {
       return firestore.get(/databases/(default)/documents/projects/$(projectId)).data.fdvAvailable == true;
@@ -48,14 +52,14 @@ service firebase.storage {
     // Eldre bilder laa flatt under prosjektmappen. Beholdes for eksisterende filer.
     match /projects/{projectId}/{fileName} {
       allow read: if isAdmin() || hasAccess(projectId) || isPublic(projectId);
-      allow create: if (isAdmin() || hasAccess(projectId)) && isImage();
+      allow create: if (isAdmin() || (hasAccess(projectId) && notDemo(projectId))) && isImage();
       allow update, delete: if isAdmin();
     }
 
     // Nye bilder. Offentlig nettside bruker nedlastingslenker i references, ikke direkte lesing.
     match /projects/{projectId}/media/{fileName} {
       allow read: if isAdmin() || hasAccess(projectId);
-      allow create: if (isAdmin() || hasAccess(projectId)) && isImage();
+      allow create: if (isAdmin() || (hasAccess(projectId) && notDemo(projectId))) && isImage();
       allow update, delete: if isAdmin();
     }
 
@@ -82,7 +86,7 @@ service firebase.storage {
     // Filnavn kan inneholde mellomrom og norske bokstaver, slik eksisterende opplastinger har.
     match /projects/{projectId}/documents/{fileName} {
       allow read: if isAdmin() || hasAccess(projectId);
-      allow create: if (isAdmin() || hasAccess(projectId))
+      allow create: if (isAdmin() || (hasAccess(projectId) && notDemo(projectId)))
         && request.resource.size < 25 * 1024 * 1024;
       allow update, delete: if isAdmin();
     }

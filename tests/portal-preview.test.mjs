@@ -118,7 +118,7 @@ test("portalen hopper over ny tilgang når dokumentet finnes, og appen bekrefter
   assert.ok(step > 0 && write > step);
   assert.match(init, /if \(!again\.exists\(\)\) throw error/);
   assert.match(portal, /PORTAL_PREVIEW_BANNER/);
-  assert.match(portal, /applyPortalPreviewLock\(previewMode \? viewProject : null\)/);
+  assert.match(portal, /applyPortalPreviewLock\(\(previewMode \|\| demo\(\)\) \? viewProject : null\)/);
 
   const app = readFileSync("www/app.js", "utf8");
   const preview = app.slice(app.indexOf("async function previewAsCustomer"), app.indexOf("async function shareProject"));

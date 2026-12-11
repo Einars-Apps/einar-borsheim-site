@@ -53,6 +53,14 @@ import { changeText, customerSeesCost, liveCost } from "../www/js/cost.js";
 import { renderCostOverview, renderPaymentSummary } from "../www/js/cost-view.js";
 import { householdAllocation, normalizeHouseholds } from "../www/js/households.js";
 import { renderHouseholdAllocation } from "../www/js/household-view.js";
+import {
+  DEMO_BANNER,
+  DEMO_FDV_NOTE,
+  DEMO_GUIDE,
+  DEMO_GUIDE_TITLE,
+  DEMO_SECTION_NOTES,
+  reviewByline,
+} from "../www/js/demo.js";
 import { FDV_FETCH_ERROR, fdvDownloadOpen } from "../www/js/fdv.js";
 import { formatFileSize, portalReportSources, reportDisplayName } from "../www/js/report-files.js";
 import { renderFdvWait } from "../www/js/fdv-view.js";
@@ -80,6 +88,7 @@ const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
 const token = params.get("t");
 const previewMode = isPortalPreview(params);
+const demo = () => project?.isDemo === true;
 const app = previewMode ? initializeApp(firebaseConfig, PORTAL_PREVIEW_APP) : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -269,6 +278,12 @@ function paintCost() {
     showPayments: false,
     payments,
   }));
+  if (!demo()) return;
+  slot.prepend(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.kostnad));
+  const tillegg = [...slot.querySelectorAll("h3")].find((node) => node.textContent === "Andre tillegg");
+  const note = el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.tillegg);
+  if (tillegg) tillegg.after(note);
+  else slot.append(note);
 }
 
 function paintPayments() {
@@ -277,7 +292,7 @@ function paintPayments() {
   const summary = customerSeesCost(project)
     ? liveCost({ cost: costState, prices: {}, items: mergedItems(), requests })
     : null;
-  slot.replaceChildren(renderPaymentSummary({
+  const summaryNode = renderPaymentSummary({
     id: "seksjon-betalinger",
     payments,
     summary,
@@ -285,7 +300,8 @@ function paintPayments() {
     prominent: true,
     editable: false,
     households: normalizeHouseholds(project?.households),
-  }));
+  });
+  slot.replaceChildren(...(demo() ? [el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.betalinger), summaryNode] : [summaryNode]));
 }
 
 function reportLink(href, name) {
@@ -307,12 +323,19 @@ function reportLink(href, name) {
   ]);
 }
 
+function demoFdvLead() {
+  if (!demo() || !fdvDownloadOpen({ project, payments })) return null;
+  return el("p", { class: "muted demo-note" }, DEMO_FDV_NOTE);
+}
+
 function showFdvFiles(slot, files) {
+  const lead = demoFdvLead();
   if (!files?.length) {
-    slot.replaceChildren(el("p", { class: "muted" }, "Sluttrapporten legges her når den er klar."));
+    slot.replaceChildren(...[lead, el("p", { class: "muted" }, "Sluttrapporten legges her når den er klar.")].filter(Boolean));
     return;
   }
   const stack = el("div", { class: "k-stack" });
+  if (lead) stack.append(lead);
   for (const file of files) {
     const meta = [formatWhen(file.updated), formatFileSize(file.size)].filter(Boolean).join(" · ");
     const block = reportLink(file.url, file.name);
@@ -335,7 +358,8 @@ function paintFdv() {
   const stillOpen = () => slot.isConnected && fdvDownloadOpen({ project, payments });
   const showError = () => {
     if (!stillOpen()) return;
-    slot.replaceChildren(el("p", { class: "muted" }, FDV_FETCH_ERROR));
+    const lead = demoFdvLead();
+    slot.replaceChildren(...[lead, el("p", { class: "muted" }, FDV_FETCH_ERROR)].filter(Boolean));
   };
   const loadKnown = async (items) => {
     const files = [];
@@ -414,7 +438,11 @@ function paintRequests() {
   const node = renderCustomerRequests({ requests });
   node.id = "seksjon-foresporsler";
   slot.replaceChildren(node);
-  if (previewMode) applyPortalPreviewLock(slot);
+  if (previewMode || demo()) applyPortalPreviewLock(slot);
+  if (demo()) {
+    const title = node.querySelector("h2");
+    title?.after(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.foresporsler));
+  }
 }
 
 function render() {
@@ -448,6 +476,13 @@ function render() {
   if (previewMode) {
     viewProject.append(el("p", { class: "preview-banner", role: "status" }, PORTAL_PREVIEW_BANNER));
     viewProject.append(el("p", { class: "preview-note", role: "note" }, PORTAL_PREVIEW_NOTE));
+  }
+  if (demo()) {
+    viewProject.append(el("p", { class: "preview-banner", role: "status" }, DEMO_BANNER));
+    viewProject.append(el("section", { class: "k-card k-stack" }, [
+      el("h2", {}, DEMO_GUIDE_TITLE),
+      el("p", {}, DEMO_GUIDE),
+    ]));
   }
   const nav = renderPortalNav();
   viewProject.append(nav);
@@ -502,6 +537,7 @@ function render() {
       offerPosts.length ? el("h2", {}, "Tilbud og endringer") : null,
     ]);
     if (offerPosts.length) {
+      if (demo()) box.append(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.tilbud));
       box.append(el("p", { class: "muted" }, "Her kan du lese tilbud og endringer. De er til informasjon, og du trenger ikke velge eller godkjenne noe. Pris kr 0,00 er inkludert."));
       for (const item of offerPosts) box.append(offerCard(item));
     }
@@ -533,6 +569,7 @@ function render() {
     const mine = items.filter((item) => item.kind === "kunde" && item.createdBy === uid);
     const inbox = el("section", { class: "k-card k-stack", id: "seksjon-grunnlag" }, [
       el("h2", {}, "Grunnlag fra deg"),
+      demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.grunnlag) : null,
       el("p", { class: "muted" }, "Har du bilder eller informasjon vi ikke har? Last opp f.eks. eldre bilder av tomten, fuktige steder, rør eller tegninger. Einar ser gjennom alt og legger det som er nyttig inn i dokumentasjonen."),
       notice ? el("p", { class: "notice" }, notice) : null,
       submissionForm(),
@@ -550,11 +587,30 @@ function render() {
   }
   if (portalSectionVisible(project, "hms")) {
     const hms = renderCustomerHms(hmsDocs);
-    if (hms) viewProject.append(hms);
+    if (hms) {
+      if (demo()) {
+        const title = hms.querySelector("h2");
+        title?.after(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.hms));
+      }
+      viewProject.append(hms);
+    } else if (demo()) {
+      viewProject.append(el("section", { class: "k-card k-stack", id: "hms" }, [
+        el("h2", {}, "HMS"),
+        el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.hms),
+      ]));
+    }
   }
 
   if (portalSectionVisible(project, "vurdering")) {
     const rate = el("section", { class: "k-card k-stack", id: "seksjon-vurdering" }, [el("h2", {}, "Vurdering")]);
+    if (demo()) {
+      rate.append(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.vurdering));
+      const samples = items.filter((item) => item.kind === "vurdering" && item.reviewer);
+      if (samples.length) {
+        rate.append(el("h3", {}, "Slik kan en vurdering se ut"));
+        for (const item of samples) rate.append(demoReviewCard(item));
+      }
+    }
     const ratings = items.filter((item) => item.kind === "vurdering" && item.createdBy === uid);
     if (!finished) {
       rate.append(el("p", { class: "muted" }, "Du kan legge igjen stjerner og en kommentar når oppdraget er markert ferdig."));
@@ -572,7 +628,16 @@ function render() {
   paintPortalPhotos();
   fillPortalNav(nav);
   for (const item of items) hydrate(item);
-  applyPortalPreviewLock(previewMode ? viewProject : null);
+  applyPortalPreviewLock((previewMode || demo()) ? viewProject : null);
+}
+
+function demoReviewCard(item) {
+  const byline = reviewByline(item);
+  return el("article", { class: "k-card" }, [
+    el("p", {}, `${item.stars || "–"} av 5`),
+    item.text ? el("p", { class: "pre" }, item.text) : null,
+    byline ? el("p", { class: "muted" }, byline) : null,
+  ]);
 }
 
 function itemCard(item, showStatus = false) {
@@ -599,7 +664,7 @@ function commentForm(itemId) {
   ]);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (previewMode) return;
+    if (previewMode || demo()) return;
     const text = input.value.trim();
     if (!text) return;
     form.querySelector("button").disabled = true;
@@ -726,8 +791,9 @@ function paintPortalPhotos() {
   const galleryKeys = new Set(gallery.map(photoKey));
   const host = document.getElementById("seksjon-bilder");
   if (host) {
-    host.hidden = !photosOn || gallery.length === 0;
+    host.hidden = !photosOn || (gallery.length === 0 && !demo());
     host.replaceChildren(el("h2", {}, "Bilder"));
+    if (demo()) host.append(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.bilder));
     const figures = portalFigures(view.photos, gallery);
     if (figures) host.append(figures);
     if (galleryShowsPager(gallery.length, pageSize)) host.append(galleryPager(view));
@@ -812,7 +878,7 @@ function submissionForm() {
   ]);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (previewMode) return;
+    if (previewMode || demo()) return;
     const chosen = [...(files.files || [])].slice(0, 8);
     if (!text.value.trim() && !title.value.trim() && !chosen.length) {
       status.hidden = false;
@@ -877,7 +943,7 @@ function ratingForm() {
   ]);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (previewMode) return;
+    if (previewMode || demo()) return;
     if (!stars) {
       status.hidden = false;
       status.textContent = "Velg antall stjerner.";
@@ -917,7 +983,7 @@ function ratingForm() {
 }
 
 async function uploadPhoto(itemId, file, index) {
-  if (previewMode) return;
+  if (previewMode || demo()) return;
   const blob = await compressImage(file);
   const filename = `kunde-${Date.now()}-${index}.jpg`;
   const storagePath = `projects/${projectId}/media/${filename}`;
@@ -1022,7 +1088,7 @@ function messageSection() {
   ]);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (previewMode) return;
+    if (previewMode || demo()) return;
     const text = input.value.trim();
     const chosen = file.files?.[0];
     if (!text && !chosen) return;
@@ -1053,6 +1119,7 @@ function messageSection() {
   });
   return el("section", { class: "k-card k-stack" }, [
     el("h2", {}, "Meldinger"),
+    demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.meldinger) : null,
     el("p", { class: "muted" }, "Skriv direkte til Einar. Svar vises her."),
     list,
     form,
@@ -1083,7 +1150,7 @@ function documentSection() {
   ]);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (previewMode) return;
+    if (previewMode || demo()) return;
     const files = [...(file.files || [])];
     if (!files.length) return;
     form.querySelector("button").disabled = true;
