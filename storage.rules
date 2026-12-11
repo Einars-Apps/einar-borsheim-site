@@ -18,7 +18,8 @@ service firebase.storage {
 
     // Appen setter feltet når sluttfakturaen er betalt, eller når Einar låser opp FDV manuelt.
     function fdvReleased(projectId) {
-      return firestore.get(/databases/(default)/documents/projects/$(projectId)).data.fdvAvailable == true;
+      let data = firestore.get(/databases/(default)/documents/projects/$(projectId)).data;
+      return data.fdvAvailable == true || data.fdvUnlocked == true;
     }
 
     function isPublic(projectId) {

@@ -601,7 +601,7 @@ function render() {
     }
   }
 
-  if (portalSectionVisible(project, "vurdering")) {
+  if (demo() || portalSectionVisible(project, "vurdering")) {
     const rate = el("section", { class: "k-card k-stack", id: "seksjon-vurdering" }, [el("h2", {}, "Vurdering")]);
     if (demo()) {
       rate.append(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.vurdering));
@@ -612,7 +612,7 @@ function render() {
       }
     }
     const ratings = items.filter((item) => item.kind === "vurdering" && item.createdBy === uid);
-    if (!finished) {
+    if (!finished && !demo()) {
       rate.append(el("p", { class: "muted" }, "Du kan legge igjen stjerner og en kommentar når oppdraget er markert ferdig."));
     } else {
       for (const item of ratings) rate.append(itemCard(item, true));

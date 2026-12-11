@@ -2132,7 +2132,11 @@ function mountProjects() {
         el("p", { class: "meta" }, "Fortsett"),
         el("h2", {}, first.name),
         el("p", { class: "meta" }, [first.address, first.customerName].filter(Boolean).join(" · ") || "Åpne prosjektet eller ta et bilde"),
-        first.fikenProjectId ? el("div", { class: "pills" }, [pill("Fiken")]) : null,
+        el("div", { class: "pills" }, [
+          pill(phaseLabel(first), first.status === "tilbud" ? "pill-warn" : ""),
+          first.isDemo === true ? pill("Eksempel") : null,
+          first.fikenProjectId ? pill("Fiken") : null,
+        ]),
         el("div", { class: "action-row" }, [
           button("Ta bilde", {
             class: "btn btn-primary",

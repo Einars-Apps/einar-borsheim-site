@@ -8,6 +8,7 @@ import {
   DEMO_SECTION_NOTES,
   reviewByline,
 } from "../www/js/demo.js";
+import { fdvDownloadOpen } from "../www/js/fdv.js";
 
 test("vurderingen viser bare fornavn, postnr og kommune", () => {
   assert.equal(reviewByline({
@@ -43,7 +44,19 @@ test("eksempelprosjektet er lesemodus, og reglene stopper bare kundens skriving"
   assert.match(portal, /DEMO_FDV_NOTE/);
 
   const app = readFileSync("www/app.js", "utf8");
-  assert.equal(app.split('pill("Eksempel")').length - 1, 2);
+  assert.equal(app.split('pill("Eksempel")').length - 1, 3);
+  assert.match(app, /first\.isDemo === true \? pill\("Eksempel"\)/);
+  const rate = portal.slice(portal.indexOf('id: "seksjon-vurdering"'), portal.indexOf("function demoReviewCard"));
+  assert.match(rate, /!finished && !demo\(\)/);
+  assert.match(rate, /item\.reviewer/);
+  assert.match(rate, /ratingForm\(\)/);
+  const paint = portal.slice(portal.indexOf("function demoFdvLead"), portal.indexOf("function paintAllocation"));
+  assert.equal(paint.includes("isCompleted"), false);
+  assert.match(paint, /fdvDownloadOpen/);
+  assert.equal(fdvDownloadOpen({
+    project: { status: "aktiv", isDemo: true, fdvUnlocked: true },
+    payments: [],
+  }), true);
   assert.match(app, /source\.isDemo === true \? false : isPublic\.checked/);
   assert.match(app, /project\?\.isDemo !== true/);
 
