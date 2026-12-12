@@ -1,4 +1,4 @@
-import { PORTAL_BASE } from "./company.js";
+import { COMPANY, PORTAL_BASE } from "./company.js";
 import { isOfferItem, offerDecisionText } from "./offers.js";
 import { isTrashedPhoto, photoKey, publishedPhotoKeys, representativeKeys } from "./photos.js";
 
@@ -230,8 +230,46 @@ export function reminderShareText(project, year, url) {
   return `Hei! Det er omtrent ${year} år siden vi avsluttet «${project.name}». Hvis du vil, setter jeg pris på en kort vurdering av hvordan det ble: ${url}`;
 }
 
+// Kø til Firebase Trigger Email. Av til utvidelsen er satt opp med post@ og godkjent.
+export const CUSTOMER_SHARE_SENDS_MAIL = false;
+
+export function projectShareSubject(project) {
+  const name = String(project?.name || "").trim() || "prosjektet";
+  return `Følg prosjektet «${name}»`;
+}
+
 export function projectShareText(project, url) {
-  return `Hei! Her kan du følge prosjektet «${project.name}», se rapporten og sende inn bilder og info: ${url}`;
+  const who = String(project?.customerName || "").trim();
+  const name = String(project?.name || "").trim() || "prosjektet";
+  const link = String(url || "").trim();
+  return [
+    who ? `Hei ${who}!` : "Hei!",
+    "",
+    `Her kan du følge prosjektet «${name}». På lenken ser du hvordan arbeidet går, inkludert kostnad og bilder:`,
+    link,
+    "",
+    "Vennlig hilsen",
+    COMPANY.name,
+    COMPANY.street,
+    COMPANY.postal,
+    COMPANY.email,
+  ].join("\n");
+}
+
+export function customerSharePlan({ email = "", sendsMail = CUSTOMER_SHARE_SENDS_MAIL } = {}) {
+  const mail = String(email || "").trim();
+  if (!mail.includes("@")) return "share";
+  return sendsMail ? "queue" : "mailto";
+}
+
+export function customerShareMail(project, url) {
+  return {
+    to: String(project?.customerEmail || "").trim(),
+    message: {
+      subject: projectShareSubject(project),
+      text: projectShareText(project, url),
+    },
+  };
 }
 
 // Ett steg tilbake i appen. Overlegg lukkes først. Bare prosjektlisten og innlogging minimerer.

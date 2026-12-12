@@ -251,7 +251,9 @@ export function offerShareText(project, url) {
 }
 
 export function shareTargets({ phone, email, text, url, subject = "Tilbud" } = {}) {
-  const body = [text, url].filter(Boolean).join("\n");
+  const message = String(text || "").trim();
+  const link = String(url || "").trim();
+  const body = link && !message.includes(link) ? [message, link].filter(Boolean).join("\n\n") : (message || link);
   const targets = [];
   const digits = String(phone || "").replace(/[^\d+]/g, "");
   if (digits) {
