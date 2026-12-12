@@ -13,6 +13,9 @@ document.addEventListener("click", (event) => {
     gtag("event", "klikk_epost", { link_url: href });
     if (/^mailto:post@einar-borsheim\.com(?:\?|$)/i.test(href) && typeof adsKonvertering === "function") adsKonvertering("epost");
   }
+  if (link.hasAttribute("data-demo-kundeportal")) {
+    gtag("event", "demo_kundeportal_click", { link_url: href });
+  }
 });
 
 const consentKey = "samtykke";
