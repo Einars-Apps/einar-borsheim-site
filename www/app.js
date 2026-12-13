@@ -86,7 +86,7 @@ import { fikenQuoteRecord, mergeFikenLines, quotesFromFikenResult } from "./js/f
 import { renderFikenQuoteList } from "./js/fiken-quote-view.js";
 import { changeText, costChanges, costReportText, customerSeesCost, liveCost, newExtraId, nextInstallmentNumber, patchCost, paymentReportText, persistableCost } from "./js/cost.js";
 import { householdShareText, householdsForSave, householdShareError, normalizeHouseholds } from "./js/households.js";
-import { downloadViewText, fdvDownloadKey, hmsDownloadKey, portalOpenText, postViewText } from "./js/post-views.js";
+import { downloadViewText, fdvDownloadKey, hmsDownloadKey, portalOpenText, postViewText, referrerBreakdownText } from "./js/post-views.js";
 import { renderHouseholdEditor } from "./js/household-view.js";
 import { fdvDownloadOpen, fdvOpenReason, fdvReasonText } from "./js/fdv.js";
 import {
@@ -1455,8 +1455,12 @@ function watchCustomerViews(projectId, onChange) {
     postViewsByProject.set(projectId, map);
     onChange?.();
   }, (error) => console.error(error)));
-  subs.push(db.collection("projects").doc(projectId).collection("portalOpens").doc("current").onSnapshot((snap) => {
-    portalOpensByProject.set(projectId, snap.exists ? snap.data() : null);
+  subs.push(db.collection("projects").doc(projectId).collection("portalOpens").onSnapshot((snap) => {
+    const opens = { current: null, nettsted: null, annet: null };
+    snap.forEach((doc) => {
+      if (doc.id === "current" || doc.id === "nettsted" || doc.id === "annet") opens[doc.id] = doc.data();
+    });
+    portalOpensByProject.set(projectId, opens);
     onChange?.();
   }, (error) => console.error(error)));
   subs.push(db.collection("projects").doc(projectId).collection("downloadViews").onSnapshot((snap) => {
@@ -2485,7 +2489,10 @@ function mountProject(route) {
       ]),
       el("h1", { class: "h-app" }, project.name),
       el("p", { class: "meta" }, [project.customerName, project.address].filter(Boolean).join(" · ") || "Legg inn kunde og adresse under Rediger"),
-      el("p", { class: "meta" }, portalOpenText(portalOpensByProject.get(project.id))),
+      el("p", { class: "meta" }, portalOpenText(portalOpensByProject.get(project.id)?.current)),
+      referrerBreakdownText(portalOpensByProject.get(project.id))
+        ? el("p", { class: "meta" }, referrerBreakdownText(portalOpensByProject.get(project.id)))
+        : null,
       project.completedAt && finished ? el("p", { class: "meta" }, `Ferdig ${formatDay(project.completedAt)}`) : null,
       el("div", { class: "action-row" }, actions),
     ]);

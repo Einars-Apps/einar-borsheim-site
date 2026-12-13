@@ -540,15 +540,25 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
-      // Kunden med riktig delingskode kan telle ett innlegg én gang per skriving.
-      // Kunden kan ikke lese tellerne. Admin kan.
+      // Kunden med riktig delingskode kan telle. Eksempelprosjektet kan også telles
+      // av en innlogget besøkende uten delingskode. Admin kan ikke skrive. Ingen kan lese unntatt admin.
+      function isDemoProject(projectId) {
+        return projectId == 'pDkMoUGKZ7bGa6iTTD3X'
+          || get(/databases/$(database)/documents/projects/$(projectId)).data.get('isDemo', false) == true;
+      }
+
       function shareCustomer(projectId) {
         return request.auth != null
           && request.auth.token.get('email', '') != 'e.bors@hotmail.com'
-          && exists(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid))
-          && get(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid)).data.token
-             == get(/databases/$(database)/documents/projects/$(projectId)).data.shareToken
-          && notDemo(projectId);
+          && (
+            isDemoProject(projectId)
+            || (
+              exists(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid))
+              && get(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid)).data.token
+                 == get(/databases/$(database)/documents/projects/$(projectId)).data.shareToken
+              && notDemo(projectId)
+            )
+          );
       }
 
       match /postViews/{itemId} {
@@ -567,16 +577,21 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      function portalOpenIdOk(projectId, openId) {
+        return openId == 'current'
+          || (isDemoProject(projectId) && (openId == 'nettsted' || openId == 'annet'));
+      }
+
       match /portalOpens/{openId} {
         allow read: if isAdmin();
         allow create: if shareCustomer(projectId)
-          && openId == 'current'
+          && portalOpenIdOk(projectId, openId)
           && request.resource.data.keys().hasOnly(['count', 'firstOpenedAt', 'lastOpenedAt'])
           && request.resource.data.count == 1
           && request.resource.data.firstOpenedAt == request.time
           && request.resource.data.lastOpenedAt == request.time;
         allow update: if shareCustomer(projectId)
-          && openId == 'current'
+          && portalOpenIdOk(projectId, openId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastOpenedAt'])
           && request.resource.data.count == resource.data.count + 1
           && request.resource.data.firstOpenedAt == resource.data.firstOpenedAt

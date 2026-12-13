@@ -3,12 +3,27 @@ import { toDate } from "./logic.js";
 export const DEMO_PORTAL_ID = "pDkMoUGKZ7bGa6iTTD3X";
 export const ADMIN_VIEW_EMAIL = "e.bors@hotmail.com";
 
-export function shouldCountPortalViews({ preview = false, isDemo = false, projectId = "", email = "" } = {}) {
+export function isDemoPortal({ isDemo = false, projectId = "" } = {}) {
+  return isDemo === true || String(projectId || "") === DEMO_PORTAL_ID;
+}
+
+export function shouldCountPortalViews({ preview = false, email = "" } = {}) {
   if (preview) return false;
-  if (isDemo === true) return false;
-  if (String(projectId || "") === DEMO_PORTAL_ID) return false;
   if (String(email || "").trim().toLowerCase() === ADMIN_VIEW_EMAIL) return false;
   return true;
+}
+
+export function referrerCategory(referrer) {
+  const raw = String(referrer || "").trim();
+  if (!raw) return "annet";
+  let host = "";
+  try {
+    host = new URL(raw).hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+  } catch {
+    return "annet";
+  }
+  if (host === "einar-borsheim.com" || host.endsWith(".einar-borsheim.com")) return "nettsted";
+  return "annet";
 }
 
 export function viewClock(value) {
@@ -45,6 +60,20 @@ export function portalOpenText(view) {
   const times = count === 1 ? "1 gang" : `${count} ganger`;
   const when = viewClock(view.lastOpenedAt);
   return when ? `Portalen er åpnet ${times}, sist ${when}` : `Portalen er åpnet ${times}`;
+}
+
+function referrerBit(count, label) {
+  const total = Number(count) || 0;
+  if (total < 1) return "";
+  const times = total === 1 ? "1 gang" : `${total} ganger`;
+  return `${label} ${times}`;
+}
+
+export function referrerBreakdownText(opens) {
+  return [
+    referrerBit(opens?.nettsted?.count, "Fra nettsiden"),
+    referrerBit(opens?.annet?.count, "Direkte eller annet"),
+  ].filter(Boolean).join(" · ");
 }
 
 export function fdvDownloadKey(pathOrName) {

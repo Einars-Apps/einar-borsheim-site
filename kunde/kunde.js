@@ -85,7 +85,7 @@ import {
 import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
-import { fdvDownloadKey, hmsDownloadKey, shouldCountPortalViews } from "../www/js/post-views.js";
+import { fdvDownloadKey, hmsDownloadKey, isDemoPortal, referrerCategory, shouldCountPortalViews } from "../www/js/post-views.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -256,8 +256,6 @@ let portalOpenNoted = false;
 function countViews() {
   return shouldCountPortalViews({
     preview: previewMode,
-    isDemo: project?.isDemo === true,
-    projectId,
     email: auth.currentUser?.email || "",
   });
 }
@@ -278,10 +276,22 @@ function notePortalOpen() {
   if (!countViews() || portalOpenNoted) return;
   portalOpenNoted = true;
   const now = serverTimestamp();
-  writeCounter(doc(db, "projects", projectId, "portalOpens", "current"), {
+  const created = {
     count: 1,
     firstOpenedAt: now,
     lastOpenedAt: now,
+  };
+  const updated = {
+    count: increment(1),
+    lastOpenedAt: serverTimestamp(),
+  };
+  writeCounter(doc(db, "projects", projectId, "portalOpens", "current"), created, updated);
+  if (!isDemoPortal({ isDemo: project?.isDemo === true, projectId })) return;
+  const category = referrerCategory(document.referrer);
+  writeCounter(doc(db, "projects", projectId, "portalOpens", category), {
+    count: 1,
+    firstOpenedAt: serverTimestamp(),
+    lastOpenedAt: serverTimestamp(),
   }, {
     count: increment(1),
     lastOpenedAt: serverTimestamp(),

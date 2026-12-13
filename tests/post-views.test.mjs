@@ -5,19 +5,40 @@ import {
   downloadViewText,
   fdvDownloadKey,
   hmsDownloadKey,
+  isDemoPortal,
   portalOpenText,
   postViewText,
+  referrerBreakdownText,
+  referrerCategory,
   shouldCountPortalViews,
   viewClock,
 } from "../www/js/post-views.js";
 
-test("visning telles ikke for forhåndsvisning, eksempel eller admin", () => {
+test("visning telles for eksempelprosjektet, men ikke for forhåndsvisning eller admin", () => {
   assert.equal(shouldCountPortalViews({ projectId: "vanlig" }), true);
   assert.equal(shouldCountPortalViews({ preview: true, projectId: "vanlig" }), false);
-  assert.equal(shouldCountPortalViews({ isDemo: true, projectId: "vanlig" }), false);
-  assert.equal(shouldCountPortalViews({ projectId: "pDkMoUGKZ7bGa6iTTD3X" }), false);
+  assert.equal(shouldCountPortalViews({ preview: true, projectId: "pDkMoUGKZ7bGa6iTTD3X" }), false);
+  assert.equal(shouldCountPortalViews({ projectId: "pDkMoUGKZ7bGa6iTTD3X" }), true);
+  assert.equal(isDemoPortal({ isDemo: true, projectId: "annet" }), true);
+  assert.equal(isDemoPortal({ projectId: "pDkMoUGKZ7bGa6iTTD3X" }), true);
+  assert.equal(isDemoPortal({ projectId: "vanlig" }), false);
   assert.equal(shouldCountPortalViews({ projectId: "vanlig", email: "e.bors@hotmail.com" }), false);
-  assert.equal(shouldCountPortalViews({ projectId: "vanlig", email: "E.BORS@hotmail.com" }), false);
+  assert.equal(shouldCountPortalViews({ projectId: "pDkMoUGKZ7bGa6iTTD3X", email: "E.BORS@hotmail.com" }), false);
+});
+
+test("besøkskilde er bare nettside eller annet, uten selve adressen", () => {
+  assert.equal(referrerCategory(""), "annet");
+  assert.equal(referrerCategory("https://einar-borsheim.com/"), "nettsted");
+  assert.equal(referrerCategory("https://www.einar-borsheim.com/kontakt"), "nettsted");
+  assert.equal(referrerCategory("https://einar-borsheim.com.evil.com/"), "annet");
+  assert.equal(referrerCategory("https://google.com/search?q=einar"), "annet");
+  assert.equal(referrerCategory("ikke en adresse"), "annet");
+  assert.equal(referrerBreakdownText(null), "");
+  assert.equal(referrerBreakdownText({
+    nettsted: { count: 4 },
+    annet: { count: 1 },
+  }), "Fra nettsiden 4 ganger · Direkte eller annet 1 gang");
+  assert.equal(referrerBreakdownText({ nettsted: { count: 2 } }), "Fra nettsiden 2 ganger");
 });
 
 test("Einar ser antall og tidspunkt, eller at innlegget ikke er sett", () => {
@@ -65,7 +86,7 @@ test("nedlasting telles bare ved klikk, ikke på låst FDV", () => {
 test("reglene slipper bare tellerfelt og nøyaktig ett hopp", () => {
   const rules = readFileSync("firestore.rules", "utf8");
   const posts = rules.slice(rules.indexOf("match /postViews/{itemId}"), rules.indexOf("match /portalOpens/{openId}"));
-  const opens = rules.slice(rules.indexOf("match /portalOpens/{openId}"), rules.indexOf("match /downloadViews/{docKey}"));
+  const opens = rules.slice(rules.indexOf("function portalOpenIdOk"), rules.indexOf("match /downloadViews/{docKey}"));
   const downloads = rules.slice(rules.indexOf("match /downloadViews/{docKey}"), rules.indexOf("match /messages/{messageId}"));
   assert.match(posts, /allow read: if isAdmin\(\)/);
   assert.equal(posts.includes("hasAccess"), false);
@@ -76,7 +97,12 @@ test("reglene slipper bare tellerfelt og nøyaktig ett hopp", () => {
   assert.match(posts, /firstSeenAt == request\.time/);
   assert.match(posts, /lastSeenAt == request\.time/);
   assert.match(posts, /allow delete: if false/);
+  assert.match(opens, /portalOpenIdOk\(projectId, openId\)/);
   assert.match(opens, /openId == 'current'/);
+  assert.match(opens, /openId == 'nettsted'/);
+  assert.match(opens, /openId == 'annet'/);
+  assert.match(rules, /projectId == 'pDkMoUGKZ7bGa6iTTD3X'/);
+  assert.match(rules, /isDemo', false\) == true/);
   assert.match(opens, /keys\(\)\.hasOnly\(\['count', 'firstOpenedAt', 'lastOpenedAt'\]\)/);
   assert.match(opens, /count == resource\.data\.count \+ 1/);
   assert.match(downloads, /allow read: if isAdmin\(\)/);
@@ -92,10 +118,15 @@ test("reglene slipper bare tellerfelt og nøyaktig ett hopp", () => {
   assert.match(rules, /hmsDocs\/\$\(docKey\)/);
   assert.match(rules, /visibleToCustomer == true/);
   const portal = readFileSync("kunde/kunde.js", "utf8");
+  const note = portal.slice(portal.indexOf("function notePortalOpen"), portal.indexOf("function noteDownload"));
+  assert.match(note, /referrerCategory\(document\.referrer\)/);
+  assert.match(note, /isDemoPortal\(/);
+  assert.equal(note.includes("referrer:"), false);
   assert.match(portal, /noteSeenPosts\(seen\)/);
   assert.match(portal, /seenPostIds/);
   assert.match(portal, /increment\(1\)/);
   const app = readFileSync("www/app.js", "utf8");
   assert.match(app, /postViewText\(/);
   assert.match(app, /portalOpenText\(/);
+  assert.match(app, /referrerBreakdownText\(/);
 });
