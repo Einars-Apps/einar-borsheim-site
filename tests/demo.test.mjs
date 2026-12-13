@@ -76,7 +76,7 @@ test("eksempelprosjektet er lesemodus, og reglene stopper bare kundens skriving"
 
   const firestore = readFileSync("firestore.rules", "utf8");
   const storage = readFileSync("storage.rules", "utf8");
-  assert.equal(firestore.split("notDemo(").length - 1, 11);
+  assert.equal(firestore.split("notDemo(").length - 1, 12);
   assert.equal(storage.split("notDemo(").length - 1, 4);
   const access = firestore.slice(firestore.indexOf("match /access/{uid}"), firestore.indexOf("match /photos/{photoId}"));
   assert.equal(access.includes("notDemo"), false);

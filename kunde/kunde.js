@@ -6,6 +6,8 @@ import {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
+  increment,
   collection,
   addDoc,
   query,
@@ -83,6 +85,7 @@ import {
 import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
+import { fdvDownloadKey, hmsDownloadKey, isDemoPortal, referrerCategory, shouldCountPortalViews } from "../www/js/post-views.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -247,6 +250,83 @@ function portalFlat() {
   return [...portalPhotos.values()].flat().concat(legacyAnnotated());
 }
 let notice = "";
+const seenPostIds = new Set();
+let portalOpenNoted = false;
+
+function countViews() {
+  return shouldCountPortalViews({
+    preview: previewMode,
+    email: auth.currentUser?.email || "",
+  });
+}
+
+async function writeCounter(ref, created, updated) {
+  try {
+    await setDoc(ref, created);
+  } catch (error) {
+    try {
+      await updateDoc(ref, updated);
+    } catch (updateError) {
+      console.error(updateError);
+    }
+  }
+}
+
+function notePortalOpen() {
+  if (!countViews() || portalOpenNoted) return;
+  portalOpenNoted = true;
+  const now = serverTimestamp();
+  const created = {
+    count: 1,
+    firstOpenedAt: now,
+    lastOpenedAt: now,
+  };
+  const updated = {
+    count: increment(1),
+    lastOpenedAt: serverTimestamp(),
+  };
+  writeCounter(doc(db, "projects", projectId, "portalOpens", "current"), created, updated);
+  if (!isDemoPortal({ isDemo: project?.isDemo === true, projectId })) return;
+  const category = referrerCategory(document.referrer);
+  writeCounter(doc(db, "projects", projectId, "portalOpens", category), {
+    count: 1,
+    firstOpenedAt: serverTimestamp(),
+    lastOpenedAt: serverTimestamp(),
+  }, {
+    count: increment(1),
+    lastOpenedAt: serverTimestamp(),
+  });
+}
+
+function noteDownload(docKey) {
+  if (!countViews() || !docKey) return;
+  const now = serverTimestamp();
+  writeCounter(doc(db, "projects", projectId, "downloadViews", docKey), {
+    count: 1,
+    firstAt: now,
+    lastAt: now,
+  }, {
+    count: increment(1),
+    lastAt: serverTimestamp(),
+  });
+}
+
+function noteSeenPosts(ids) {
+  if (!countViews()) return;
+  for (const itemId of ids) {
+    if (!itemId || seenPostIds.has(itemId)) continue;
+    seenPostIds.add(itemId);
+    const now = serverTimestamp();
+    writeCounter(doc(db, "projects", projectId, "postViews", itemId), {
+      count: 1,
+      firstSeenAt: now,
+      lastSeenAt: now,
+    }, {
+      count: increment(1),
+      lastSeenAt: serverTimestamp(),
+    });
+  }
+}
 
 function paintCost() {
   const slot = document.getElementById("cost-slot");
@@ -318,22 +398,27 @@ function paintPayments() {
   slot.replaceChildren(...(demo() ? [el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.betalinger), summaryNode] : [summaryNode]));
 }
 
-function reportLink(href, name) {
+function reportLink(href, name, path) {
+  const note = () => noteDownload(fdvDownloadKey(path || name));
+  const open = el("a", {
+    class: "pdf-link",
+    href,
+    target: "_blank",
+    rel: "noopener",
+  }, "Åpne");
+  const download = el("a", {
+    class: "pdf-link",
+    href,
+    download: name || "rapport.pdf",
+    target: "_blank",
+    rel: "noopener",
+  }, "Last ned");
+  open.addEventListener("click", note);
+  download.addEventListener("click", note);
   return el("div", { class: "k-stack" }, [
     el("p", {}, reportDisplayName(name)),
-    el("a", {
-      class: "pdf-link",
-      href,
-      target: "_blank",
-      rel: "noopener",
-    }, "Åpne"),
-    el("a", {
-      class: "pdf-link",
-      href,
-      download: name || "rapport.pdf",
-      target: "_blank",
-      rel: "noopener",
-    }, "Last ned"),
+    open,
+    download,
   ]);
 }
 
@@ -352,7 +437,7 @@ function showFdvFiles(slot, files) {
   if (lead) stack.append(lead);
   for (const file of files) {
     const meta = [formatWhen(file.updated), formatFileSize(file.size)].filter(Boolean).join(" · ");
-    const block = reportLink(file.url, file.name);
+    const block = reportLink(file.url, file.name, file.path);
     if (meta) block.insertBefore(el("p", { class: "muted" }, meta), block.children[1] || null);
     stack.append(block);
   }
@@ -621,7 +706,7 @@ function render() {
     viewProject.append(documentSection());
   }
   if (portalSectionVisible(project, "hms")) {
-    const hms = renderCustomerHms(hmsDocs);
+    const hms = renderCustomerHms(hmsDocs, null, (doc) => noteDownload(hmsDownloadKey(doc.id)));
     if (hms) {
       if (demo()) {
         const title = hms.querySelector("h2");
@@ -664,6 +749,11 @@ function render() {
   fillPortalNav(nav);
   for (const item of items) hydrate(item);
   applyPortalPreviewLock((previewMode || demo()) ? viewProject : null);
+  const seen = [];
+  if (offerPosts?.length) seen.push(...offerPosts.map((item) => item.id));
+  for (const section of viewProject.querySelectorAll("[id^='item-']")) seen.push(section.id.slice(5));
+  notePortalOpen();
+  noteSeenPosts(seen);
 }
 
 function demoReviewCard(item) {

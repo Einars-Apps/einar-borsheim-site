@@ -86,6 +86,7 @@ import { fikenQuoteRecord, mergeFikenLines, quotesFromFikenResult } from "./js/f
 import { renderFikenQuoteList } from "./js/fiken-quote-view.js";
 import { changeText, costChanges, costReportText, customerSeesCost, liveCost, newExtraId, nextInstallmentNumber, patchCost, paymentReportText, persistableCost } from "./js/cost.js";
 import { householdShareText, householdsForSave, householdShareError, normalizeHouseholds } from "./js/households.js";
+import { downloadViewText, fdvDownloadKey, hmsDownloadKey, portalOpenText, postViewText, referrerBreakdownText } from "./js/post-views.js";
 import { renderHouseholdEditor } from "./js/household-view.js";
 import { fdvDownloadOpen, fdvOpenReason, fdvReasonText } from "./js/fdv.js";
 import {
@@ -1443,6 +1444,38 @@ function pill(text, kind = "") {
   return el("span", { class: `pill ${kind}`.trim() }, text);
 }
 
+const postViewsByProject = new Map();
+const portalOpensByProject = new Map();
+const downloadViewsByProject = new Map();
+
+function watchCustomerViews(projectId, onChange) {
+  subs.push(db.collection("projects").doc(projectId).collection("postViews").onSnapshot((snap) => {
+    const map = new Map();
+    snap.forEach((doc) => map.set(doc.id, doc.data()));
+    postViewsByProject.set(projectId, map);
+    onChange?.();
+  }, (error) => console.error(error)));
+  subs.push(db.collection("projects").doc(projectId).collection("portalOpens").onSnapshot((snap) => {
+    const opens = { current: null, nettsted: null, annet: null };
+    snap.forEach((doc) => {
+      if (doc.id === "current" || doc.id === "nettsted" || doc.id === "annet") opens[doc.id] = doc.data();
+    });
+    portalOpensByProject.set(projectId, opens);
+    onChange?.();
+  }, (error) => console.error(error)));
+  subs.push(db.collection("projects").doc(projectId).collection("downloadViews").onSnapshot((snap) => {
+    const map = new Map();
+    snap.forEach((doc) => map.set(doc.id, doc.data()));
+    downloadViewsByProject.set(projectId, map);
+    onChange?.();
+  }, (error) => console.error(error)));
+}
+
+function fdvDownloadLine(projectId, file) {
+  const view = downloadViewsByProject.get(projectId)?.get(fdvDownloadKey(file?.path || file?.name));
+  return downloadViewText(view, "FDV");
+}
+
 function itemRow(projectId, item) {
   const title = item.title || item.text || (item.legacy ? "Bilde" : KIND_META[item.kind]?.singular || "Notat");
   const preview = item.title ? item.text : "";
@@ -1454,6 +1487,7 @@ function itemRow(projectId, item) {
     el("span", { class: "row-title" }, title),
     preview ? el("span", { class: "row-text" }, preview) : null,
     el("span", { class: "meta" }, formatWhen(item.createdAt) || "Uten tid"),
+    item.legacy ? null : el("span", { class: "meta" }, postViewText(postViewsByProject.get(projectId)?.get(item.id))),
   ]);
   const pills = el("span", { class: "pills" });
   if (item.approved === false) pills.append(pill("Venter", "pill-warn"));
@@ -2455,6 +2489,10 @@ function mountProject(route) {
       ]),
       el("h1", { class: "h-app" }, project.name),
       el("p", { class: "meta" }, [project.customerName, project.address].filter(Boolean).join(" · ") || "Legg inn kunde og adresse under Rediger"),
+      el("p", { class: "meta" }, portalOpenText(portalOpensByProject.get(project.id)?.current)),
+      referrerBreakdownText(portalOpensByProject.get(project.id))
+        ? el("p", { class: "meta" }, referrerBreakdownText(portalOpensByProject.get(project.id)))
+        : null,
       project.completedAt && finished ? el("p", { class: "meta" }, `Ferdig ${formatDay(project.completedAt)}`) : null,
       el("div", { class: "action-row" }, actions),
     ]);
@@ -2578,6 +2616,7 @@ function mountProject(route) {
   };
   refresh = () => draw();
   watchQueue(draw);
+  watchCustomerViews(route.projectId, draw);
   subs.push(db.collection("projects").doc(route.projectId).collection("items").onSnapshot((snap) => {
     items = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     draw();
@@ -3471,6 +3510,7 @@ function mountPhotoSection(projectId) {
   };
   refresh = draw;
   watchQueue(draw);
+  watchCustomerViews(projectId, draw);
   subs.push(db.collection("projects").doc(projectId).collection("items").orderBy("createdAt", "desc").onSnapshot((snap) => {
     items = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     itemsReady = true;
@@ -3603,6 +3643,7 @@ function mountSection(route) {
   };
   refresh = draw;
   watchQueue(draw);
+  watchCustomerViews(projectId, draw);
   subs.push(db.collection("projects").doc(projectId).collection("items").orderBy("createdAt", "desc").onSnapshot((snap) => {
     items = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     draw();
@@ -3636,6 +3677,7 @@ function mountFikenQuoteSection(projectId) {
     }
     root.replaceChildren(view);
   };
+  watchCustomerViews(projectId, draw);
   subs.push(db.collection("projects").doc(projectId).collection("fikenOffers").onSnapshot((snap) => {
     quotes = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     quotes.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
@@ -3660,6 +3702,10 @@ function mountItem(route) {
   const commentsEl = el("div", { class: "stack" });
   main.append(root);
   root.append(head, photosEl, el("h2", { class: "h-app" }, "Kommentarer"), commentsEl);
+  watchCustomerViews(route.projectId, () => {
+    const line = document.getElementById("post-view-line");
+    if (line) line.textContent = postViewText(postViewsByProject.get(route.projectId)?.get(route.itemId));
+  });
   const ref = route.legacy
     ? db.collection("projects").doc(route.projectId).collection("photos").doc(route.itemId)
     : db.collection("projects").doc(route.projectId).collection("items").doc(route.itemId);
@@ -3819,6 +3865,9 @@ function mountItem(route) {
       formatWhen(data.createdAt),
       data.source === "kunde" ? "Fra kunde" : "Einar",
     ].filter(Boolean).join(" · ")));
+    if (!route.legacy) {
+      head.append(el("p", { class: "meta", id: "post-view-line" }, postViewText(postViewsByProject.get(route.projectId)?.get(route.itemId))));
+    }
     if (!route.legacy) {
       head.append(button("Legg til bilde", {
         class: "btn btn-ghost",
@@ -4311,6 +4360,7 @@ function mountReport(route) {
   let reportDirty = false;
   const uploadStatus = el("p", { class: "meta" }, "");
   const reportFiles = el("div", { class: "stack" });
+  let reportPdfFiles = null;
   const uploadButton = button("Last opp ferdig rapport (PDF)", { class: "btn btn-primary btn-block", icon: "file" });
   const pdfButton = button("Lag PDF og lagre i prosjektet", { class: "btn btn-primary btn-block", icon: "file" });
   pdfButton.addEventListener("click", async () => {
@@ -4371,29 +4421,31 @@ function mountReport(route) {
       ? `Sist lagret ${formatWhen(data.pdfUpdatedAt) || ""}.`
       : "PDF er ikke lagret i prosjektet ennå.";
     fdvSlot.replaceChildren(reason === "locked" ? renderFdvWait() : el("p", { class: "meta" }, fdvReasonText(reason)));
-  }
-
-  async function paintReportFiles() {
-    reportFiles.replaceChildren(el("p", { class: "meta" }, "Henter rapporter…"));
-    let files = [];
-    try {
-      files = await listReportPdfs(route.projectId);
-    } catch (error) {
-      console.error(error);
-      reportFiles.replaceChildren(el("p", { class: "meta" }, "Kunne ikke hente rapportene."));
-      return;
-    }
-    reportFiles.replaceChildren();
+    const files = reportPdfFiles || [];
     if (!files.length) {
-      reportFiles.append(el("p", { class: "meta" }, "Ingen PDF er lagret i prosjektet ennå."));
+      fdvSlot.append(el("p", { class: "meta" }, downloadViewText(null, "FDV")));
       return;
     }
     for (const file of files) {
+      const text = fdvDownloadLine(route.projectId, file);
+      fdvSlot.append(el("p", { class: "meta" }, files.length > 1 ? `${reportDisplayName(file.name)}: ${text}` : text));
+    }
+  }
+
+  function drawReportFiles() {
+    if (!reportPdfFiles) return;
+    reportFiles.replaceChildren();
+    if (!reportPdfFiles.length) {
+      reportFiles.append(el("p", { class: "meta" }, "Ingen PDF er lagret i prosjektet ennå."));
+      return;
+    }
+    for (const file of reportPdfFiles) {
       const when = formatWhen(file.updated);
       const size = formatFileSize(file.size);
       const row = el("article", { class: "card continue" }, [
         el("h3", { class: "h-app" }, reportDisplayName(file.name)),
         el("p", { class: "meta" }, [when, size].filter(Boolean).join(" · ")),
+        el("p", { class: "meta" }, fdvDownloadLine(route.projectId, file)),
       ]);
       const actions = el("div", { class: "action-row" });
       actions.append(button("Åpne", {
@@ -4442,6 +4494,27 @@ function mountReport(route) {
       reportFiles.append(row);
     }
   }
+
+  async function paintReportFiles() {
+    reportFiles.replaceChildren(el("p", { class: "meta" }, "Henter rapporter…"));
+    try {
+      reportPdfFiles = await listReportPdfs(route.projectId);
+    } catch (error) {
+      console.error(error);
+      reportPdfFiles = null;
+      reportFiles.replaceChildren(el("p", { class: "meta" }, "Kunne ikke hente rapportene."));
+      return;
+    }
+    drawReportFiles();
+    const project = projectById(route.projectId);
+    if (project) paintReportFdv(project);
+  }
+
+  watchCustomerViews(route.projectId, () => {
+    drawReportFiles();
+    const current = projectById(route.projectId);
+    if (current) paintReportFdv(current);
+  });
 
   uploadButton.addEventListener("click", async () => {
     let files = [];
@@ -4838,6 +4911,7 @@ function openStoredFile(url) {
 function mountHms(route) {
   const list = el("div", { class: "stack" });
   const status = el("p", { class: "meta" }, "");
+  let hmsDocs = [];
   main.append(el("div", { class: "screen" }, [
     el("p", { class: "lead" }, "HMS-dokumenter for dette prosjektet. Kunden ser et dokument bare når «Vis for kunde» er på."),
     button("Last opp HMS", {
@@ -4848,11 +4922,13 @@ function mountHms(route) {
     status,
     list,
   ]));
-  const col = db.collection("projects").doc(route.projectId).collection("hmsDocs");
-  subs.push(col.orderBy("createdAt", "desc").onSnapshot((snap) => {
-    const docs = snap.docs.map((entry) => ({ id: entry.id, ref: entry.ref, ...entry.data() }));
-    list.replaceChildren(renderHmsBoard(docs, {
+  const draw = () => {
+    list.replaceChildren(renderHmsBoard(hmsDocs, {
       onOpen: openStoredFile,
+      downloadText(doc) {
+        const view = downloadViewsByProject.get(route.projectId)?.get(hmsDownloadKey(doc.id));
+        return downloadViewText(view, "HMS");
+      },
       async onToggle(doc, visible) {
         try {
           await doc.ref.update({ visibleToCustomer: visible === true });
@@ -4881,10 +4957,17 @@ function mountHms(route) {
         }
       },
     }));
+    if (!hmsDocs.length) list.append(el("p", { class: "meta" }, downloadViewText(null, "HMS")));
+  };
+  const col = db.collection("projects").doc(route.projectId).collection("hmsDocs");
+  subs.push(col.orderBy("createdAt", "desc").onSnapshot((snap) => {
+    hmsDocs = snap.docs.map((entry) => ({ id: entry.id, ref: entry.ref, ...entry.data() }));
+    draw();
   }, (error) => {
     console.error(error);
     toast("Kunne ikke hente HMS-dokumentene");
   }));
+  watchCustomerViews(route.projectId, draw);
 }
 
 async function uploadHms(projectId, status) {

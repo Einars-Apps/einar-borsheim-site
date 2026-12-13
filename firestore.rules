@@ -540,6 +540,94 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
+      // Kunden med riktig delingskode kan telle. Eksempelprosjektet kan også telles
+      // av en innlogget besøkende uten delingskode. Admin kan ikke skrive. Ingen kan lese unntatt admin.
+      function isDemoProject(projectId) {
+        return projectId == 'pDkMoUGKZ7bGa6iTTD3X'
+          || get(/databases/$(database)/documents/projects/$(projectId)).data.get('isDemo', false) == true;
+      }
+
+      function shareCustomer(projectId) {
+        return request.auth != null
+          && request.auth.token.get('email', '') != 'e.bors@hotmail.com'
+          && (
+            isDemoProject(projectId)
+            || (
+              exists(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid))
+              && get(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid)).data.token
+                 == get(/databases/$(database)/documents/projects/$(projectId)).data.shareToken
+              && notDemo(projectId)
+            )
+          );
+      }
+
+      match /postViews/{itemId} {
+        allow read: if isAdmin();
+        allow create: if shareCustomer(projectId)
+          && exists(/databases/$(database)/documents/projects/$(projectId)/items/$(itemId))
+          && request.resource.data.keys().hasOnly(['count', 'firstSeenAt', 'lastSeenAt'])
+          && request.resource.data.count == 1
+          && request.resource.data.firstSeenAt == request.time
+          && request.resource.data.lastSeenAt == request.time;
+        allow update: if shareCustomer(projectId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastSeenAt'])
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.firstSeenAt == resource.data.firstSeenAt
+          && request.resource.data.lastSeenAt == request.time;
+        allow delete: if false;
+      }
+
+      function portalOpenIdOk(projectId, openId) {
+        return openId == 'current'
+          || (isDemoProject(projectId) && (openId == 'nettsted' || openId == 'annet'));
+      }
+
+      match /portalOpens/{openId} {
+        allow read: if isAdmin();
+        allow create: if shareCustomer(projectId)
+          && portalOpenIdOk(projectId, openId)
+          && request.resource.data.keys().hasOnly(['count', 'firstOpenedAt', 'lastOpenedAt'])
+          && request.resource.data.count == 1
+          && request.resource.data.firstOpenedAt == request.time
+          && request.resource.data.lastOpenedAt == request.time;
+        allow update: if shareCustomer(projectId)
+          && portalOpenIdOk(projectId, openId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastOpenedAt'])
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.firstOpenedAt == resource.data.firstOpenedAt
+          && request.resource.data.lastOpenedAt == request.time;
+        allow delete: if false;
+      }
+
+      // Kunden med riktig delingskode kan telle én FDV- eller HMS-nedlasting om gangen.
+      // Kunden kan ikke lese tellerne. Admin kan.
+      function validDownloadKey(projectId, docKey) {
+        return docKey.matches('^fdv-[a-z0-9][a-z0-9_.-]{0,79}[.]pdf$')
+          || (
+            docKey.matches('^[A-Za-z0-9]{1,128}$')
+            && exists(/databases/$(database)/documents/projects/$(projectId)/hmsDocs/$(docKey))
+            && get(/databases/$(database)/documents/projects/$(projectId)/hmsDocs/$(docKey)).data.visibleToCustomer == true
+            && get(/databases/$(database)/documents/projects/$(projectId)/hmsDocs/$(docKey)).data.get('trashed', false) != true
+          );
+      }
+
+      match /downloadViews/{docKey} {
+        allow read: if isAdmin();
+        allow create: if shareCustomer(projectId)
+          && validDownloadKey(projectId, docKey)
+          && request.resource.data.keys().hasOnly(['count', 'firstAt', 'lastAt'])
+          && request.resource.data.count == 1
+          && request.resource.data.firstAt == request.time
+          && request.resource.data.lastAt == request.time;
+        allow update: if shareCustomer(projectId)
+          && validDownloadKey(projectId, docKey)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastAt'])
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.firstAt == resource.data.firstAt
+          && request.resource.data.lastAt == request.time;
+        allow delete: if false;
+      }
+
       // Toveis meldinger mellom admin og kunde. Ikke offentlig, selv om prosjektet er en referanse.
       match /messages/{messageId} {
         allow read: if isAdmin() || hasAccess(projectId);
