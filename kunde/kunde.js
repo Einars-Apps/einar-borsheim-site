@@ -89,6 +89,7 @@ const projectId = params.get("p");
 const token = params.get("t");
 const previewMode = isPortalPreview(params);
 const demo = () => project?.isDemo === true;
+const PORTAL_INTRO = "Du får bilder og oppdateringer underveis, så du vet hele tiden hvor jobben står. Tillegg og endringer avtales med deg før de gjøres, så sluttregningen ikke kommer som en overraskelse.";
 const app = previewMode ? initializeApp(firebaseConfig, PORTAL_PREVIEW_APP) : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -504,6 +505,7 @@ function render() {
   viewProject.append(el("section", { class: "k-card k-stack" }, [
     el("p", { class: "muted" }, "Ditt prosjekt"),
     el("h1", {}, project.name || "Prosjekt"),
+    el("p", { class: "portal-intro" }, PORTAL_INTRO),
     demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.prosjekt) : null,
     customerName ? el("p", { class: "customer-name" }, customerName) : null,
     project.description ? el("p", { class: "pre" }, project.description) : null,
