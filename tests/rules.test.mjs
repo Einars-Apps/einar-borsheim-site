@@ -8,6 +8,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   query,
   serverTimestamp,
   where,
@@ -67,6 +68,58 @@ test("fremmede kan ikke lese prosjektet selv om det er offentlig", async () => {
   await assertFails(getDoc(doc(strangerDb(), "projects/p1")));
   const other = env.authenticatedContext("other", { email: "other@example.com" }).firestore();
   await assertFails(getDoc(doc(other, "projects/p1")));
+});
+
+test("kunden kan telle et innlegg ett hakk, ikke lese det, og ikke hoppe over", async () => {
+  await seedProject();
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "projects/p1/access/kunde1"), { token: "TOK123456" });
+    await setDoc(doc(db, "projects/p1/items/innlegg1"), { approved: true, kind: "notat", text: "Hei" });
+  });
+  const db = customerDb();
+  const view = doc(db, "projects/p1/postViews/innlegg1");
+  await assertFails(getDoc(view));
+  await assertSucceeds(setDoc(view, {
+    count: 1,
+    firstSeenAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(view, { count: increment(2), lastSeenAt: serverTimestamp() }));
+  await assertFails(updateDoc(view, {
+    count: increment(1),
+    lastSeenAt: serverTimestamp(),
+    note: "ekstra",
+  }));
+  await assertSucceeds(updateDoc(view, { count: increment(1), lastSeenAt: serverTimestamp() }));
+  const wrong = customerDb("annen");
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "projects/p1/access/annen"), { token: "feil-token" });
+  });
+  await assertFails(setDoc(doc(wrong, "projects/p1/postViews/mangler"), {
+    count: 1,
+    firstSeenAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, "projects/annet/postViews/innlegg1"), {
+    count: 1,
+    firstSeenAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(strangerDb(), "projects/p1/postViews/innlegg1"), {
+    count: 1,
+    firstSeenAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+  }));
+  const admin = adminDb();
+  const snap = await assertSucceeds(getDoc(doc(admin, "projects/p1/postViews/innlegg1")));
+  assert.equal(snap.data().count, 2);
+  await assertSucceeds(setDoc(doc(db, "projects/p1/portalOpens/current"), {
+    count: 1,
+    firstOpenedAt: serverTimestamp(),
+    lastOpenedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(db, "projects/p1/portalOpens/current")));
 });
 
 test("feil token gir ikke tilgang, riktig token gjør det", async () => {

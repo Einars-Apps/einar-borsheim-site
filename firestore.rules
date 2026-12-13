@@ -540,6 +540,50 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
+      // Kunden med riktig delingskode kan telle ett innlegg én gang per skriving.
+      // Kunden kan ikke lese tellerne. Admin kan.
+      function shareCustomer(projectId) {
+        return request.auth != null
+          && request.auth.token.get('email', '') != 'e.bors@hotmail.com'
+          && exists(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid))
+          && get(/databases/$(database)/documents/projects/$(projectId)/access/$(request.auth.uid)).data.token
+             == get(/databases/$(database)/documents/projects/$(projectId)).data.shareToken
+          && notDemo(projectId);
+      }
+
+      match /postViews/{itemId} {
+        allow read: if isAdmin();
+        allow create: if shareCustomer(projectId)
+          && exists(/databases/$(database)/documents/projects/$(projectId)/items/$(itemId))
+          && request.resource.data.keys().hasOnly(['count', 'firstSeenAt', 'lastSeenAt'])
+          && request.resource.data.count == 1
+          && request.resource.data.firstSeenAt == request.time
+          && request.resource.data.lastSeenAt == request.time;
+        allow update: if shareCustomer(projectId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastSeenAt'])
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.firstSeenAt == resource.data.firstSeenAt
+          && request.resource.data.lastSeenAt == request.time;
+        allow delete: if false;
+      }
+
+      match /portalOpens/{openId} {
+        allow read: if isAdmin();
+        allow create: if shareCustomer(projectId)
+          && openId == 'current'
+          && request.resource.data.keys().hasOnly(['count', 'firstOpenedAt', 'lastOpenedAt'])
+          && request.resource.data.count == 1
+          && request.resource.data.firstOpenedAt == request.time
+          && request.resource.data.lastOpenedAt == request.time;
+        allow update: if shareCustomer(projectId)
+          && openId == 'current'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastOpenedAt'])
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.firstOpenedAt == resource.data.firstOpenedAt
+          && request.resource.data.lastOpenedAt == request.time;
+        allow delete: if false;
+      }
+
       // Toveis meldinger mellom admin og kunde. Ikke offentlig, selv om prosjektet er en referanse.
       match /messages/{messageId} {
         allow read: if isAdmin() || hasAccess(projectId);

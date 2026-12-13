@@ -6,6 +6,8 @@ import {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
+  increment,
   collection,
   addDoc,
   query,
@@ -83,6 +85,7 @@ import {
 import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
+import { shouldCountPortalViews } from "../www/js/post-views.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -247,6 +250,60 @@ function portalFlat() {
   return [...portalPhotos.values()].flat().concat(legacyAnnotated());
 }
 let notice = "";
+const seenPostIds = new Set();
+let portalOpenNoted = false;
+
+function countViews() {
+  return shouldCountPortalViews({
+    preview: previewMode,
+    isDemo: project?.isDemo === true,
+    projectId,
+    email: auth.currentUser?.email || "",
+  });
+}
+
+async function writeCounter(ref, created, updated) {
+  try {
+    await setDoc(ref, created);
+  } catch (error) {
+    try {
+      await updateDoc(ref, updated);
+    } catch (updateError) {
+      console.error(updateError);
+    }
+  }
+}
+
+function notePortalOpen() {
+  if (!countViews() || portalOpenNoted) return;
+  portalOpenNoted = true;
+  const now = serverTimestamp();
+  writeCounter(doc(db, "projects", projectId, "portalOpens", "current"), {
+    count: 1,
+    firstOpenedAt: now,
+    lastOpenedAt: now,
+  }, {
+    count: increment(1),
+    lastOpenedAt: serverTimestamp(),
+  });
+}
+
+function noteSeenPosts(ids) {
+  if (!countViews()) return;
+  for (const itemId of ids) {
+    if (!itemId || seenPostIds.has(itemId)) continue;
+    seenPostIds.add(itemId);
+    const now = serverTimestamp();
+    writeCounter(doc(db, "projects", projectId, "postViews", itemId), {
+      count: 1,
+      firstSeenAt: now,
+      lastSeenAt: now,
+    }, {
+      count: increment(1),
+      lastSeenAt: serverTimestamp(),
+    });
+  }
+}
 
 function paintCost() {
   const slot = document.getElementById("cost-slot");
@@ -664,6 +721,11 @@ function render() {
   fillPortalNav(nav);
   for (const item of items) hydrate(item);
   applyPortalPreviewLock((previewMode || demo()) ? viewProject : null);
+  const seen = [];
+  if (offerPosts?.length) seen.push(...offerPosts.map((item) => item.id));
+  for (const section of viewProject.querySelectorAll("[id^='item-']")) seen.push(section.id.slice(5));
+  notePortalOpen();
+  noteSeenPosts(seen);
 }
 
 function demoReviewCard(item) {
