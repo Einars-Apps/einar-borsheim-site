@@ -85,7 +85,7 @@ import {
 import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
-import { shouldCountPortalViews } from "../www/js/post-views.js";
+import { fdvDownloadKey, hmsDownloadKey, shouldCountPortalViews } from "../www/js/post-views.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -288,6 +288,19 @@ function notePortalOpen() {
   });
 }
 
+function noteDownload(docKey) {
+  if (!countViews() || !docKey) return;
+  const now = serverTimestamp();
+  writeCounter(doc(db, "projects", projectId, "downloadViews", docKey), {
+    count: 1,
+    firstAt: now,
+    lastAt: now,
+  }, {
+    count: increment(1),
+    lastAt: serverTimestamp(),
+  });
+}
+
 function noteSeenPosts(ids) {
   if (!countViews()) return;
   for (const itemId of ids) {
@@ -375,22 +388,27 @@ function paintPayments() {
   slot.replaceChildren(...(demo() ? [el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.betalinger), summaryNode] : [summaryNode]));
 }
 
-function reportLink(href, name) {
+function reportLink(href, name, path) {
+  const note = () => noteDownload(fdvDownloadKey(path || name));
+  const open = el("a", {
+    class: "pdf-link",
+    href,
+    target: "_blank",
+    rel: "noopener",
+  }, "Åpne");
+  const download = el("a", {
+    class: "pdf-link",
+    href,
+    download: name || "rapport.pdf",
+    target: "_blank",
+    rel: "noopener",
+  }, "Last ned");
+  open.addEventListener("click", note);
+  download.addEventListener("click", note);
   return el("div", { class: "k-stack" }, [
     el("p", {}, reportDisplayName(name)),
-    el("a", {
-      class: "pdf-link",
-      href,
-      target: "_blank",
-      rel: "noopener",
-    }, "Åpne"),
-    el("a", {
-      class: "pdf-link",
-      href,
-      download: name || "rapport.pdf",
-      target: "_blank",
-      rel: "noopener",
-    }, "Last ned"),
+    open,
+    download,
   ]);
 }
 
@@ -409,7 +427,7 @@ function showFdvFiles(slot, files) {
   if (lead) stack.append(lead);
   for (const file of files) {
     const meta = [formatWhen(file.updated), formatFileSize(file.size)].filter(Boolean).join(" · ");
-    const block = reportLink(file.url, file.name);
+    const block = reportLink(file.url, file.name, file.path);
     if (meta) block.insertBefore(el("p", { class: "muted" }, meta), block.children[1] || null);
     stack.append(block);
   }
@@ -678,7 +696,7 @@ function render() {
     viewProject.append(documentSection());
   }
   if (portalSectionVisible(project, "hms")) {
-    const hms = renderCustomerHms(hmsDocs);
+    const hms = renderCustomerHms(hmsDocs, null, (doc) => noteDownload(hmsDownloadKey(doc.id)));
     if (hms) {
       if (demo()) {
         const title = hms.querySelector("h2");

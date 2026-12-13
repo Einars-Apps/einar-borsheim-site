@@ -8,15 +8,18 @@ import {
   sortHmsDocs,
 } from "./hms.js";
 
-function fileLinks(doc, onOpen) {
+function fileLinks(doc, onOpen, onDownload) {
   if (!doc?.url) return null;
   const open = el("a", { href: doc.url, target: "_blank", rel: "noopener" }, "Åpne");
   const download = el("a", { href: doc.url, download: doc.name || "hms", rel: "noopener" }, "Last ned");
+  const count = () => onDownload?.(doc);
   open.addEventListener("click", (event) => {
+    count();
     if (!onOpen) return;
     event.preventDefault();
     onOpen(doc.url);
   });
+  download.addEventListener("click", count);
   return el("div", { class: "action-row" }, [open, download]);
 }
 
@@ -33,6 +36,7 @@ function hmsCard(doc, handlers, trashed) {
     image,
     el("h2", {}, doc.name || "Dokument"),
     el("p", { class: "meta" }, bits.join(" · ")),
+    handlers.downloadText ? el("p", { class: "meta" }, handlers.downloadText(doc)) : null,
     fileLinks(doc, handlers.onOpen),
   ]);
   if (trashed) {
@@ -76,7 +80,7 @@ export function renderHmsBoard(docs, handlers = {}) {
   return root;
 }
 
-export function renderCustomerHms(docs, onOpen) {
+export function renderCustomerHms(docs, onOpen, onDownload) {
   const visible = sortHmsDocs(customerHmsDocs(docs));
   if (!visible.length) return null;
   return el("section", { class: "k-card k-stack", id: "hms" }, [
@@ -88,7 +92,7 @@ export function renderCustomerHms(docs, onOpen) {
       String(doc.contentType || "").startsWith("image/") && doc.url
         ? el("img", { class: "hms-preview", src: doc.url, alt: doc.name || "HMS" })
         : null,
-      fileLinks(doc, onOpen),
+      fileLinks(doc, onOpen, onDownload),
     ])),
   ]);
 }

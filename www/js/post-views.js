@@ -46,3 +46,31 @@ export function portalOpenText(view) {
   const when = viewClock(view.lastOpenedAt);
   return when ? `Portalen er åpnet ${times}, sist ${when}` : `Portalen er åpnet ${times}`;
 }
+
+export function fdvDownloadKey(pathOrName) {
+  const name = String(pathOrName || "").replace(/\\/g, "/").split("/").pop().trim().toLowerCase();
+  if (!name.endsWith(".pdf")) return "";
+  const stem = name.slice(0, -4)
+    .replace(/[^a-z0-9_.-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 80);
+  if (!/^[a-z0-9]/.test(stem)) return "";
+  return `fdv-${stem}.pdf`;
+}
+
+export function hmsDownloadKey(docId) {
+  const id = String(docId || "").trim();
+  if (!/^[A-Za-z0-9]{1,128}$/.test(id)) return "";
+  return id;
+}
+
+export function downloadViewText(view, label) {
+  const name = label === "HMS" ? "HMS" : "FDV";
+  const count = Number(view?.count) || 0;
+  if (count < 1) return `${name} ikke lastet ned ennå`;
+  const times = count === 1 ? "1 gang" : `${count} ganger`;
+  const when = viewClock(view?.lastAt);
+  const lead = `${name} lastet ned ${times}`;
+  return when ? `${lead} · sist ${when}` : lead;
+}

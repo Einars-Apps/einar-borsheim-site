@@ -584,6 +584,35 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Kunden med riktig delingskode kan telle én FDV- eller HMS-nedlasting om gangen.
+      // Kunden kan ikke lese tellerne. Admin kan.
+      function validDownloadKey(projectId, docKey) {
+        return docKey.matches('^fdv-[a-z0-9][a-z0-9_.-]{0,79}[.]pdf$')
+          || (
+            docKey.matches('^[A-Za-z0-9]{1,128}$')
+            && exists(/databases/$(database)/documents/projects/$(projectId)/hmsDocs/$(docKey))
+            && get(/databases/$(database)/documents/projects/$(projectId)/hmsDocs/$(docKey)).data.visibleToCustomer == true
+            && get(/databases/$(database)/documents/projects/$(projectId)/hmsDocs/$(docKey)).data.get('trashed', false) != true
+          );
+      }
+
+      match /downloadViews/{docKey} {
+        allow read: if isAdmin();
+        allow create: if shareCustomer(projectId)
+          && validDownloadKey(projectId, docKey)
+          && request.resource.data.keys().hasOnly(['count', 'firstAt', 'lastAt'])
+          && request.resource.data.count == 1
+          && request.resource.data.firstAt == request.time
+          && request.resource.data.lastAt == request.time;
+        allow update: if shareCustomer(projectId)
+          && validDownloadKey(projectId, docKey)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastAt'])
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.firstAt == resource.data.firstAt
+          && request.resource.data.lastAt == request.time;
+        allow delete: if false;
+      }
+
       // Toveis meldinger mellom admin og kunde. Ikke offentlig, selv om prosjektet er en referanse.
       match /messages/{messageId} {
         allow read: if isAdmin() || hasAccess(projectId);

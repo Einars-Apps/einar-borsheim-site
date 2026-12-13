@@ -122,6 +122,87 @@ test("kunden kan telle et innlegg ett hakk, ikke lese det, og ikke hoppe over", 
   await assertFails(getDoc(doc(db, "projects/p1/portalOpens/current")));
 });
 
+test("kunden kan telle FDV- og HMS-nedlasting ett hakk, ikke lese, og ikke hoppe over", async () => {
+  await seedProject();
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "projects/p1/access/kunde1"), { token: "TOK123456" });
+    await setDoc(doc(db, "projects/p1/hmsDocs/hms1"), { visibleToCustomer: true, trashed: false, name: "plan.pdf" });
+    await setDoc(doc(db, "projects/p1/hmsDocs/skjult"), { visibleToCustomer: false, trashed: false, name: "intern.pdf" });
+    await setDoc(doc(db, "projects/p1/hmsDocs/borte"), { visibleToCustomer: true, trashed: true, name: "gammel.pdf" });
+    await setDoc(doc(db, "projects/demo"), { name: "Eksempel", shareToken: "TOK123456", isDemo: true });
+    await setDoc(doc(db, "projects/demo/access/kunde1"), { token: "TOK123456" });
+  });
+  const db = customerDb();
+  const fdv = doc(db, "projects/p1/downloadViews/fdv-sluttrapport.pdf");
+  await assertFails(getDoc(fdv));
+  await assertSucceeds(setDoc(fdv, {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(fdv, { count: increment(2), lastAt: serverTimestamp() }));
+  await assertFails(updateDoc(fdv, {
+    count: increment(1),
+    lastAt: serverTimestamp(),
+    note: "ekstra",
+  }));
+  await assertSucceeds(updateDoc(fdv, { count: increment(1), lastAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, "projects/p1/downloadViews/notat"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, "projects/p1/downloadViews/skjult"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, "projects/p1/downloadViews/borte"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  const hms = doc(db, "projects/p1/downloadViews/hms1");
+  await assertSucceeds(setDoc(hms, {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  const wrong = customerDb("annen");
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "projects/p1/access/annen"), { token: "feil-token" });
+  });
+  await assertFails(setDoc(doc(wrong, "projects/p1/downloadViews/fdv-annen.pdf"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, "projects/annet/downloadViews/fdv-sluttrapport.pdf"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(strangerDb(), "projects/p1/downloadViews/fdv-sluttrapport.pdf"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, "projects/demo/downloadViews/fdv-sluttrapport.pdf"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+  const admin = adminDb();
+  const snap = await assertSucceeds(getDoc(doc(admin, "projects/p1/downloadViews/fdv-sluttrapport.pdf")));
+  assert.equal(snap.data().count, 2);
+  await assertFails(setDoc(doc(admin, "projects/p1/downloadViews/fdv-admin.pdf"), {
+    count: 1,
+    firstAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  }));
+});
+
 test("feil token gir ikke tilgang, riktig token gjør det", async () => {
   await seedProject();
   const db = customerDb();
