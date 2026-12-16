@@ -228,6 +228,7 @@ test("betalinger summeres bare når mva er merket, og gjenstår bruker totalen",
   assert.equal(paid.exVat, 1800);
   assert.equal(paid.incVat, 2250);
   const balance = paymentBalance(summary, payments);
+  assert.equal(balance.basedOnIncurred, false);
   assert.equal(balance.totalEx, 10000);
   assert.equal(balance.totalInc, 12500);
   assert.equal(balance.dueEx, 8200);
@@ -241,8 +242,26 @@ test("betalinger summeres bare når mva er merket, og gjenstår bruker totalen",
   assert.match(report, /Gjenstår å betale/);
   assert.doesNotMatch(report, /Det er betalt mer enn totalen/);
   const over = paymentBalance(summary, [{ amount: 20000, vat: "eks" }]);
+  assert.equal(over.basedOnIncurred, false);
   assert.equal(over.dueEx, -10000);
   assert.match(paymentReportText([{ amount: 20000, vat: "eks" }], summary), /Det er betalt mer enn totalen/);
+  const logged = {
+    estimated: { exVat: 1800, incVat: 2250 },
+    incurred: { exVat: 48700, incVat: 60875 },
+  };
+  const againstLogged = paymentBalance(logged, [{ amount: 20000, vat: "eks" }]);
+  assert.equal(againstLogged.basedOnIncurred, true);
+  assert.equal(againstLogged.totalEx, 48700);
+  assert.equal(againstLogged.totalInc, 60875);
+  assert.equal(againstLogged.dueEx, 28700);
+  assert.equal(againstLogged.dueInc, 35875);
+  const loggedReport = paymentReportText([{ amount: 20000, vat: "eks" }], logged);
+  assert.match(loggedReport, /Sammenlignet med påløpt hittil, fordi estimert total er lavere/);
+  assert.doesNotMatch(loggedReport, /Det er betalt mer enn totalen/);
+  const stillOver = paymentBalance(logged, [{ amount: 50000, vat: "eks" }]);
+  assert.equal(stillOver.basedOnIncurred, true);
+  assert.ok(stillOver.dueInc < 0);
+  assert.match(paymentReportText([{ amount: 50000, vat: "eks" }], logged), /Det er betalt mer enn totalen/);
   const hidden = paymentReportText([{ amount: 800, vat: "eks", when: "1. okt. 2026" }]);
   assert.match(hidden, /Betalt hittil/);
   assert.doesNotMatch(hidden, /Gjenstår å betale/);
