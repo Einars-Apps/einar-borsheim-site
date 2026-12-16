@@ -342,7 +342,12 @@ export function renderPaymentSummary({
       ? "Ny delfaktura får neste nummer. Sendt er fakturert, men teller ikke som betalt før du merker den betalt. Merk én delfaktura som sluttfaktura. FDV-dokumentasjonen kan lastes ned når den er betalt."
       : "Einar sender delfaktura underveis. Du kan ikke endre dem."),
     paymentProgressView(progress),
-    showBalance && balance ? el("p", { class: "meta" }, `Totalt for oppdraget: ${formatKr(balance.totalInc)} inkl. mva.`) : null,
+    showBalance && balance ? el("p", { class: "meta" }, balance.basedOnIncurred
+      ? `Påløpt hittil: ${formatKr(balance.totalInc)} inkl. mva.`
+      : `Totalt for oppdraget: ${formatKr(balance.totalInc)} inkl. mva.`) : null,
+    showBalance && balance?.basedOnIncurred
+      ? el("p", { class: "meta" }, "Sammenlignet med påløpt hittil, fordi estimert total er lavere.")
+      : null,
     el("p", { class: "meta" }, `Betalt hittil: ${formatKr(paid.exVat)} eks. mva, ${formatKr(paid.incVat)} inkl. mva`),
     list,
     editable ? paymentForm(onAddPayment, nextInstallmentNumber(payments), households) : null,
