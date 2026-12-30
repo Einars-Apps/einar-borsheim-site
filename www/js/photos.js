@@ -346,12 +346,6 @@ export function publishedPhotoKeys(items, photosByItem) {
   return new Set(publicPhotos(annotatePhotos(items, photosByItem)).map(photoKey));
 }
 
-export function approvedWorkPhoto(photo, item) {
-  if (!photo?.url || isTrashedPhoto(photo) || photo.approved === false) return false;
-  if (item && item.approved === false) return false;
-  return true;
-}
-
 export function fdvPhotosForReport(photos) {
   const list = photos || [];
   const marked = list.filter((photo) => photo?.fdv === true);

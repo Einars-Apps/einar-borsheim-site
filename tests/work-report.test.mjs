@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { previewWatermarkText, zipPhotoFileName, workDateRange, orderedWorkPhotos } from "../www/js/work-report.js";
-import { approvedWorkPhoto, fdvPhotosForReport } from "../www/js/photos.js";
+import { fdvPhotosForReport } from "../www/js/photos.js";
 import { zipStore } from "../www/js/zip.js";
 
 test("forhåndsvisningen merkes bare med Forhåndsvisning", () => {
@@ -10,21 +10,19 @@ test("forhåndsvisningen merkes bare med Forhåndsvisning", () => {
   assert.equal(previewWatermarkText("Kari"), "Forhåndsvisning");
 });
 
-test("arbeidsrapporten tar bare godkjente bilder, og FDV tar merkede når noen er merket", () => {
-  assert.equal(approvedWorkPhoto({ url: "https://example.com/a.jpg", approved: true }, { approved: true }), true);
-  assert.equal(approvedWorkPhoto({ url: "https://example.com/a.jpg", approved: false }, { approved: true }), false);
-  assert.equal(approvedWorkPhoto({ url: "https://example.com/a.jpg", approved: true, trashed: true }, { approved: true }), false);
-  assert.equal(approvedWorkPhoto({ url: "https://example.com/a.jpg", approved: true }, { approved: false }), false);
+test("arbeidsrapporten tar bilder som ikke er slettet, og FDV tar merkede når noen er merket", () => {
   const photos = [{ id: "a", fdv: false }, { id: "b", fdv: true }, { id: "c" }];
   assert.deepEqual(fdvPhotosForReport(photos).map((photo) => photo.id), ["b"]);
   assert.deepEqual(fdvPhotosForReport([{ id: "a" }, { id: "c" }]).map((photo) => photo.id), ["a", "c"]);
   const app = readFileSync("www/app.js", "utf8");
-  assert.match(app, /approvedWorkPhoto\(data, itemData\)/);
+  const collect = app.slice(app.indexOf("async function collectAdminWorkPhotos"), app.indexOf("async function loadAdminPhotoBlob"));
+  assert.match(collect, /isTrashedPhoto\(data\) \|\| !data\.url/);
+  assert.equal(collect.includes("approved === false"), false);
+  assert.equal(collect.includes("approvedWorkPhoto"), false);
   assert.match(app, /fdvPhotosForReport\(reportShots\)/);
+  assert.match(app, /isTrashedPhoto\(photo\)\) continue/);
   assert.match(app, /Ta med i FDV/);
   assert.match(app, /Merk bildene som skal med i FDV/);
-  const portal = readFileSync("kunde/kunde.js", "utf8");
-  assert.match(portal, /photo\.approved !== false/);
 });
 
 test("zip-navn bruker dato, klokkeslett og løpenummer", () => {
@@ -79,5 +77,5 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(kunde, /jspdf\.umd\.min\.js/);
   assert.match(kunde, /kunde\.js\?v=20270102/);
   const www = readFileSync("www/index.html", "utf8");
-  assert.match(www, /app\.js\?v=20270101/);
+  assert.match(www, /app\.js\?v=20270102/);
 });

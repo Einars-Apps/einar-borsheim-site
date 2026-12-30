@@ -124,9 +124,7 @@ import {
   newGroupId,
   needsExifBackfill,
   photoKey,
-  approvedWorkPhoto,
   fdvPhotosForReport,
-  publishedPhotoKeys,
   redundantPhotoItem,
   sortPhotos,
   uploadTimestamps,
@@ -1013,7 +1011,7 @@ async function collectContent(projectId) {
       reference: data.reference === true,
       createdAt: data.createdAt || null,
     });
-    photosByItem[id] = [{ id: doc.id, url: data.url, caption: data.caption || "", approved: data.approved !== false, createdAt: data.createdAt || null, uploadedAt: data.uploadedAt || null, takenAt: data.takenAt || null }];
+    photosByItem[id] = [{ id: doc.id, url: data.url, caption: data.caption || "", approved: data.approved !== false, trashed: data.trashed === true, fdv: data.fdv === true, createdAt: data.createdAt || null, uploadedAt: data.uploadedAt || null, takenAt: data.takenAt || null }];
     const comments = await root.collection("photos").doc(doc.id).collection("comments").get();
     commentsByItem[id] = comments.docs.map((entry) => entry.data());
   }
@@ -1058,7 +1056,6 @@ async function saveReportPdf(project, reportText) {
   const sections = [];
   let skipped = 0;
   const annotated = annotatePhotos(items, photosByItem);
-  const visibleKeys = publishedPhotoKeys(items, photosByItem);
   const reportShots = [];
   const seenShots = new Set();
   const includeGps = showGpsInReport(project);
@@ -1095,11 +1092,12 @@ async function saveReportPdf(project, reportText) {
         itemText: item.text || "",
         itemTitle: item.title || "",
       };
-      if (!photo.url || photo.approved === false || isTrashedPhoto(photo) || !visibleKeys.has(photoKey(marked))) continue;
+      if (!photo.url || isTrashedPhoto(photo)) continue;
       await keepShot(marked);
     }
     return [];
   }
+  for (const item of items) await photosForPdf(item);
   const template = templateFor(project);
   if (template?.steps?.length) {
     const missing = missingTemplateSteps(template.steps, items);
@@ -1195,12 +1193,11 @@ async function saveReportPdf(project, reportText) {
       comments: [],
     }];
     for (const item of approvedOffers) {
-      const photos = await photosForPdf(item);
       offerItems.push({
         title: `${offerTypeLabel(item.kind)}: ${item.title || "Post"}`,
         text: [item.text || "", offerDecisionText(item), approvalLine(item)].filter(Boolean).join("\n"),
         createdAt: item.approvedAt || item.createdAt,
-        photos,
+        photos: [],
         comments: (commentsByItem[item.id] || []).filter((comment) => comment.approved !== false && comment.text),
       });
     }
@@ -1211,13 +1208,12 @@ async function saveReportPdf(project, reportText) {
     for (const item of approved.filter((entry) => entry.kind === kind && !(isOfferItem(entry) && offerStatus(entry) === "godkjent"))) {
       const comments = (commentsByItem[item.id] || []).filter((comment) => comment.approved !== false && comment.text);
       if (redundantPhotoItem(item, annotated, { hasComments: comments.length > 0 })) continue;
-      const photos = await photosForPdf(item);
       const decision = approvalLine(item);
       group.push({
         title: item.title || item.step || "",
         text: [item.text || "", decision].filter(Boolean).join("\n"),
         createdAt: item.createdAt,
-        photos,
+        photos: [],
         comments,
       });
     }
@@ -1313,7 +1309,7 @@ async function collectAdminWorkPhotos(projectId) {
     const itemData = item.data() || {};
     for (const photo of snap.docs) {
       const data = photo.data() || {};
-      if (!approvedWorkPhoto(data, itemData)) continue;
+      if (isTrashedPhoto(data) || !data.url) continue;
       photos.push({
         id: photo.id,
         itemId: item.id,
@@ -1325,7 +1321,7 @@ async function collectAdminWorkPhotos(projectId) {
   const legacy = await root.collection("photos").get();
   for (const photo of legacy.docs) {
     const data = photo.data() || {};
-    if (!approvedWorkPhoto(data)) continue;
+    if (isTrashedPhoto(data) || !data.url) continue;
     photos.push({ id: photo.id, ...data });
   }
   return orderedWorkPhotos(photos);
@@ -4443,8 +4439,8 @@ function mountReport(route) {
     ]),
     el("section", { class: "card continue" }, [
       el("h2", { class: "h-app" }, "Arbeidsrapport med bilder"),
-      el("p", { class: "meta" }, "PDF med arbeidsbeskrivelsen og alle godkjente bilder, eldst først. Zip-filen har de samme bildene."),
-      el("p", { class: "meta" }, "Merk bildene som skal med i FDV med «Ta med i FDV». Er ingen merket, tas alle godkjente bilder med."),
+      el("p", { class: "meta" }, "PDF med arbeidsbeskrivelsen og alle bilder som ikke er slettet, eldst først. Zip-filen har de samme bildene."),
+      el("p", { class: "meta" }, "Merk bildene som skal med i FDV med «Ta med i FDV». Er ingen merket, tas alle bilder som ikke er slettet med."),
       button("Arbeidsrapport med bilder (PDF)", {
         class: "btn btn-primary btn-block",
         icon: "file",
