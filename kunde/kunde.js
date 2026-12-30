@@ -546,7 +546,7 @@ function render() {
       el("h3", {}, "Arbeidsrapport med bilder"),
       demo() ? el("p", { class: "muted demo-note" }, "Her kan du laste ned arbeidsrapporten og bildene. Det er de samme bildene som vises i galleriet.") : null,
       el("p", { class: "muted" }, "Rapporten har arbeidsbeskrivelsen og bildene i den rekkefølgen de ble tatt."),
-      workReportOpen() ? null : el("p", { class: "muted" }, "Kan lastes ned når sluttoppgjøret er betalt."),
+      workReportOpen() ? null : el("p", { class: "muted" }, "Den ferdige arbeidsrapporten med alle bilder kan lastes ned når jobben er avsluttet."),
       el("div", { class: "k-download k-stack" }, [
         el("button", {
           type: "button",
@@ -862,8 +862,8 @@ async function watermarkedPreview(photo, label) {
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate(-Math.PI / 6);
-  ctx.font = "600 16px sans-serif";
-  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.font = "500 13px sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,0.28)";
   ctx.textAlign = "center";
   for (let y = -canvas.height; y < canvas.height; y += 48) {
     for (let x = -canvas.width; x < canvas.width; x += 220) {
@@ -879,8 +879,11 @@ async function watermarkedPreview(photo, label) {
 async function paintWorkPreview() {
   const slot = document.getElementById("work-report-preview");
   if (!slot || workReportOpen()) return;
-  const label = previewWatermarkText(normalizedCustomerName(project?.customerName) || project?.customerName || "");
-  slot.replaceChildren(el("p", { class: "muted" }, "Forhåndsvisning. Bildene er merket og vist i lavere oppløsning til sluttoppgjøret er betalt."));
+  const label = previewWatermarkText();
+  slot.replaceChildren(
+    el("h3", {}, "Arbeidsrapport – forhåndsvisning"),
+    el("p", { class: "muted" }, "Du får den ferdige rapporten i full kvalitet når prosjektet er avsluttet."),
+  );
   if (String(project?.reportText || "").trim()) slot.append(el("p", { class: "pre" }, project.reportText.trim()));
   let photos = [];
   try {

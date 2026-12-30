@@ -34,9 +34,8 @@ export function workPhotoCaption(photo) {
   return String(photo?.caption || photo?.comment || photo?.itemText || "").trim();
 }
 
-export function previewWatermarkText(customerName) {
-  const name = String(customerName || "").trim();
-  return name ? `${name} · Forhåndsvisning – ikke betalt` : "Forhåndsvisning – ikke betalt";
+export function previewWatermarkText() {
+  return "Forhåndsvisning";
 }
 
 export function workDateRange(photos) {
