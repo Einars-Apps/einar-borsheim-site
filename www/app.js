@@ -49,7 +49,8 @@ import {
   showRetryButton,
   withTimeout,
 } from "./js/upload-queue.js";
-import { generatePdfBlob } from "./js/pdf.js";
+import { generatePdfBlob, generateWorkReportPdf } from "./js/pdf.js";
+import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, workDateRange } from "./js/work-report.js";
 import {
   DEFAULT_BYGGFORSK_REFERENCE,
   assessDrainage,
@@ -1298,6 +1299,79 @@ async function blobToBase64(blob) {
   const dataUrl = await blobToDataUrl(blob);
   const comma = String(dataUrl).indexOf(",");
   return comma >= 0 ? String(dataUrl).slice(comma + 1) : String(dataUrl);
+}
+
+async function collectAdminWorkPhotos(projectId) {
+  const root = db.collection("projects").doc(projectId);
+  const items = await root.collection("items").get();
+  const photos = [];
+  for (const item of items.docs) {
+    const snap = await item.ref.collection("photos").get();
+    for (const photo of snap.docs) {
+      const data = photo.data() || {};
+      if (isTrashedPhoto(data) || !data.url) continue;
+      photos.push({
+        id: photo.id,
+        itemId: item.id,
+        ...data,
+        caption: data.caption || item.data()?.text || "",
+      });
+    }
+  }
+  const legacy = await root.collection("photos").get();
+  for (const photo of legacy.docs) {
+    const data = photo.data() || {};
+    if (isTrashedPhoto(data) || !data.url) continue;
+    photos.push({ id: photo.id, ...data });
+  }
+  return orderedWorkPhotos(photos);
+}
+
+async function loadAdminPhotoBlob(photo) {
+  const storageRef = photo?.storagePath ? storage.ref(photo.storagePath) : null;
+  if (storageRef && typeof storageRef.getBlob === "function") return storageRef.getBlob();
+  const url = photo?.url || (storageRef ? await storageRef.getDownloadURL() : "");
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("bilde");
+  return response.blob();
+}
+
+async function downloadAdminWorkReport(projectId, kind, status) {
+  const project = projectById(projectId);
+  if (!project) return;
+  const say = (text) => {
+    if (status) status.textContent = text;
+  };
+  say(kind === "zip" ? "Henter bildene…" : "Lager arbeidsrapport…");
+  try {
+    const photos = await collectAdminWorkPhotos(projectId);
+    const progress = (done, total) => say(`${kind === "zip" ? "Pakker bilder" : "Legger inn bilder"} ${done} av ${total}…`);
+    if (kind === "zip") {
+      const packed = await buildPhotoZip(photos, progress, loadAdminPhotoBlob);
+      if (!packed.count) {
+        say("Ingen bilder å laste ned.");
+        return;
+      }
+      const safe = String(project.name || "prosjekt").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60);
+      await deliverPdf(packed.blob, `Bilder-${safe || "prosjekt"}.zip`);
+      say(packed.skipped ? `${packed.skipped} bilder kunne ikke hentes.` : "Bildene er klare.");
+      return;
+    }
+    const built = await buildWorkReportPhotos(photos, progress, loadAdminPhotoBlob);
+    const result = await generateWorkReportPdf({
+      project,
+      reportText: project.reportText || "",
+      dateRange: workDateRange(photos),
+      photos: built.photos,
+      skipped: built.skipped,
+    });
+    await deliverPdf(result.blob, result.filename);
+    say(built.skipped ? `Rapporten er klar. ${built.skipped} bilder kunne ikke hentes.` : "Arbeidsrapporten er klar.");
+  } catch (error) {
+    if (isCancel(error)) return;
+    console.error(error);
+    say("Kunne ikke lage nedlastingen akkurat nå.");
+  }
 }
 
 async function deliverPdf(blob, filename) {
@@ -4295,6 +4369,7 @@ function mountReport(route) {
   const text = el("textarea", { rows: "8", maxlength: "8000", placeholder: "Skriv hva som ble gjort, slik det skal stå i sluttrapporten." });
   const status = el("p", { class: "meta save-state" }, "");
   const pdfLine = el("p", { class: "meta" }, "");
+  const workStatus = el("p", { class: "meta" }, "");
   const fdvSlot = el("div", { id: "fdv-admin-slot" });
   const unlock = el("input", { type: "checkbox", "aria-label": "Åpne FDV-nedlasting for kunden" });
   let reportPayments = [];
@@ -4351,6 +4426,21 @@ function mountReport(route) {
       uploadButton,
       uploadStatus,
       reportFiles,
+    ]),
+    el("section", { class: "card continue" }, [
+      el("h2", { class: "h-app" }, "Arbeidsrapport med bilder"),
+      el("p", { class: "meta" }, "PDF med arbeidsbeskrivelsen og alle bilder som ikke ligger i papirkurven, eldst først. Zip-filen har originalbildene."),
+      button("Arbeidsrapport med bilder (PDF)", {
+        class: "btn btn-primary btn-block",
+        icon: "file",
+        onClick: () => downloadAdminWorkReport(route.projectId, "pdf", workStatus),
+      }),
+      button("Last ned alle bilder (zip)", {
+        class: "btn btn-ghost btn-block",
+        icon: "file",
+        onClick: () => downloadAdminWorkReport(route.projectId, "zip", workStatus),
+      }),
+      workStatus,
     ]),
     el("section", { class: "card continue" }, [
       el("h2", { class: "h-app" }, "FDV for kunden"),

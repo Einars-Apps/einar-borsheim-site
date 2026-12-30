@@ -244,3 +244,131 @@ function formatWhenSafe(value) {
     return "";
   }
 }
+
+export async function generateWorkReportPdf(model) {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: "mm", format: "a4" });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const margin = 16;
+  const accent = [15, 107, 76];
+  let useFont = true;
+  try {
+    const fonts = await loadFonts();
+    pdf.addFileToVFS("NotoSans-Regular.ttf", fonts.regular);
+    pdf.addFileToVFS("NotoSans-Bold.ttf", fonts.bold);
+    pdf.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
+    pdf.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
+    pdf.setFont("NotoSans", "normal");
+  } catch (error) {
+    console.error("Kunne ikke laste PDF-skrift", error);
+    useFont = false;
+    pdf.setFont("helvetica", "normal");
+  }
+  const textOf = (value) => (useFont ? String(value || "") : fold(value));
+  const logo = await loadLogo();
+  let y = 18;
+
+  function setFont(size, bold = false, color = [20, 32, 28]) {
+    pdf.setFont(useFont ? "NotoSans" : "helvetica", bold ? "bold" : "normal");
+    pdf.setFontSize(size);
+    pdf.setTextColor(...color);
+  }
+  function lineHeight(size) {
+    return size * 0.3528 * 1.35;
+  }
+  function newPage() {
+    pdf.addPage();
+    y = 16;
+    setFont(9, false, [90, 106, 98]);
+    pdf.text(textOf(`${model.project.name}  ·  ${COMPANY.name}`), margin, y);
+    y = 22;
+  }
+  function ensure(height) {
+    if (y + height > pageH - 16) newPage();
+  }
+  function write(value, { size = 11, bold = false, color = [20, 32, 28], gap = 1.5 } = {}) {
+    const content = textOf(value).trim();
+    if (!content) return;
+    setFont(size, bold, color);
+    const lines = pdf.splitTextToSize(content, pageW - margin * 2);
+    const height = lines.length * lineHeight(size);
+    ensure(height + gap);
+    pdf.text(lines, margin, y);
+    y += height + gap;
+  }
+
+  pdf.setFillColor(...accent);
+  pdf.rect(0, 0, pageW, 48, "F");
+  setFont(16, true, [255, 255, 255]);
+  pdf.text(textOf(COMPANY.name), margin, 11);
+  setFont(10, false, [232, 245, 239]);
+  pdf.text(textOf(COMPANY.tagline), margin, 17);
+  pdf.text(textOf(COMPANY.street || "Eriksvei 13"), margin, 23);
+  pdf.text(textOf(COMPANY.postal || "1386 Asker"), margin, 29);
+  pdf.text(textOf(`Tlf ${COMPANY.phone}  ·  ${COMPANY.email}  ·  Org.nr ${COMPANY.orgNr}`), margin, 37);
+  if (logo) pdf.addImage(logo, "PNG", pageW - margin - 30, 9, 30, 30);
+
+  y = 58;
+  write("ARBEIDSRAPPORT MED BILDER", { size: 11, bold: true, color: accent, gap: 1 });
+  write(model.project.name || "Prosjekt", { size: 20, bold: true, gap: 2 });
+  const info = [
+    model.project.customerName ? `Oppdragsgiver: ${model.project.customerName}` : "",
+    model.project.address ? `Adresse: ${model.project.address}` : "",
+    model.dateRange ? `Periode: ${model.dateRange}` : "",
+    `Rapport laget: ${new Date().toLocaleString("nb-NO")}`,
+  ].filter(Boolean);
+  for (const line of info) write(line, { size: 11, gap: 0.8 });
+  y += 2;
+  pdf.setDrawColor(...accent);
+  pdf.setLineWidth(0.4);
+  ensure(4);
+  pdf.line(margin, y, pageW - margin, y);
+  y += 6;
+
+  write("Arbeid utført", { size: 14, bold: true, gap: 2 });
+  if (model.reportText && String(model.reportText).trim()) write(String(model.reportText).trim(), { size: 11, gap: 2 });
+  else write("Ingen arbeidsbeskrivelse er skrevet inn.", { size: 11, color: [90, 106, 98] });
+
+  y += 3;
+  write("Bilder", { size: 14, bold: true, gap: 2 });
+  if (!model.photos?.length && !model.skipped) write("Ingen bilder.", { size: 11, color: [90, 106, 98] });
+  for (const photo of model.photos || []) {
+    try {
+      if (!photo?.dataUrl) throw new Error("bilde");
+      const dims = await imageSize(photo.dataUrl);
+      const maxW = pageW - margin * 2;
+      const maxH = 105;
+      const ratio = Math.min(maxW / dims.width, maxH / dims.height, 1);
+      const width = Math.max(20, dims.width * ratio);
+      const height = Math.max(20, dims.height * ratio);
+      ensure(height + 8);
+      pdf.addImage(photo.dataUrl, "JPEG", margin, y, width, height);
+      y += height + 2;
+      if (photo.when) write(photo.when, { size: 10, bold: true, gap: 0.6 });
+      if (photo.caption) write(photo.caption, { size: 10, color: [50, 64, 58], gap: 1.4 });
+    } catch (error) {
+      console.error(error);
+      write("(Et bilde kunne ikke settes inn i rapporten.)", { size: 10, color: [141, 90, 18] });
+    }
+  }
+  if (model.skipped) {
+    write(`${model.skipped} ${model.skipped === 1 ? "bilde" : "bilder"} kunne ikke hentes og er utelatt.`, {
+      size: 10,
+      color: [141, 90, 18],
+    });
+  }
+
+  const pages = pdf.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    pdf.setPage(page);
+    setFont(8, false, [110, 122, 116]);
+    pdf.text(textOf(`${COMPANY.name}  ·  Org.nr ${COMPANY.orgNr}`), margin, pageH - 8);
+    pdf.text(textOf(`${page} / ${pages}`), pageW - margin - 14, pageH - 8);
+  }
+  const safeName = String(model.project.name || "prosjekt")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
+  return { blob: pdf.output("blob"), filename: `Arbeidsrapport-${safeName || "prosjekt"}.pdf` };
+}

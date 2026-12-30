@@ -19,6 +19,7 @@ import {
   getStorage,
   ref,
   uploadBytes,
+  getBlob,
   getDownloadURL,
   getMetadata,
   listAll,
@@ -83,6 +84,8 @@ import {
 import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
+import { generateWorkReportPdf } from "../www/js/pdf.js";
+import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, workDateRange } from "../www/js/work-report.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -539,6 +542,14 @@ function render() {
       demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.dokumentasjon) : null,
       el("h3", {}, "FDV-rapport"),
       el("div", { id: "fdv-slot" }),
+      el("h3", {}, "Arbeidsrapport med bilder"),
+      demo() ? el("p", { class: "muted demo-note" }, "Her kan du laste ned arbeidsrapporten og bildene. Det er de samme bildene som vises i galleriet.") : null,
+      el("p", { class: "muted" }, "Rapporten har arbeidsbeskrivelsen og bildene i den rekkefølgen de ble tatt."),
+      el("div", { class: "k-download k-stack" }, [
+        el("button", { type: "button", class: "btn btn-primary k-download", onClick: () => downloadWorkReport("pdf") }, "Last ned arbeidsrapport (PDF)"),
+        el("button", { type: "button", class: "btn btn-ghost k-download", onClick: () => downloadWorkReport("zip") }, "Last ned alle bilder (zip)"),
+        el("p", { class: "muted", id: "work-report-status" }, ""),
+      ]),
     ]);
     if (reportCopy) {
       documentation.append(
@@ -762,6 +773,83 @@ function portalFigures(photos, all) {
     ]));
   });
   return grid;
+}
+
+async function customerWorkPhotos() {
+  if (!portalSectionVisible(project, "bilder")) return [];
+  const items = mergedItems();
+  const photosByItem = {};
+  for (const item of items) {
+    try {
+      const photos = await loadVisible(collection(db, "projects", projectId, "items", item.id, "photos"));
+      photosByItem[item.id] = photos.filter((photo) => !isTrashedPhoto(photo)).map((photo) => annotatePortalPhoto(photo, item));
+    } catch (error) {
+      console.error(error);
+      photosByItem[item.id] = portalPhotos.get(item.id) || [];
+    }
+  }
+  return orderedWorkPhotos(collectSharedPhotos({
+    items,
+    photosByItem,
+    legacy: legacyAnnotated(),
+  }));
+}
+
+function savePortalFile(blob, filename) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+}
+
+async function loadPortalPhotoBlob(photo) {
+  if (photo?.storagePath) {
+    try {
+      return await getBlob(ref(storage, photo.storagePath));
+    } catch (error) {
+      console.error(error);
+    }
+  }
+  const response = await fetch(photo.url);
+  if (!response.ok) throw new Error("bilde");
+  return response.blob();
+}
+
+async function downloadWorkReport(kind) {
+  const status = document.getElementById("work-report-status");
+  const say = (text) => {
+    if (status) status.textContent = text;
+  };
+  say(kind === "zip" ? "Henter bildene…" : "Lager arbeidsrapport…");
+  try {
+    const photos = await customerWorkPhotos();
+    const progress = (done, total) => say(`${kind === "zip" ? "Pakker bilder" : "Legger inn bilder"} ${done} av ${total}…`);
+    if (kind === "zip") {
+      const packed = await buildPhotoZip(photos, progress, loadPortalPhotoBlob);
+      if (!packed.count) {
+        say("Ingen bilder å laste ned.");
+        return;
+      }
+      const safe = String(project?.name || "prosjekt").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60);
+      savePortalFile(packed.blob, `Bilder-${safe || "prosjekt"}.zip`);
+      say(packed.skipped ? `${packed.skipped} bilder kunne ikke hentes.` : "Bildene er lastet ned.");
+      return;
+    }
+    const built = await buildWorkReportPhotos(photos, progress, loadPortalPhotoBlob);
+    const result = await generateWorkReportPdf({
+      project,
+      reportText: portalSectionVisible(project, "dokumentasjon") ? String(project.reportText || "") : "",
+      dateRange: workDateRange(photos),
+      photos: built.photos,
+      skipped: built.skipped,
+    });
+    savePortalFile(result.blob, result.filename);
+    say(built.skipped ? `Rapporten er klar. ${built.skipped} bilder kunne ikke hentes.` : "Arbeidsrapporten er lastet ned.");
+  } catch (error) {
+    console.error(error);
+    say("Kunne ikke lage nedlastingen akkurat nå.");
+  }
 }
 
 function reportGalleryPhotos() {
