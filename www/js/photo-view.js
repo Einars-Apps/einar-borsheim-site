@@ -248,10 +248,13 @@ function photoMeta(photo) {
 
 function fdvButton(photo, onClick) {
   const on = photo?.fdv === true;
-  return button("Ta med i FDV", {
-    class: on ? "btn photo-best is-best" : "btn btn-ghost",
+  const node = button("FDV", {
+    class: on ? "btn photo-fdv is-fdv" : "btn photo-fdv",
     onClick,
   });
+  node.setAttribute("aria-pressed", on ? "true" : "false");
+  node.setAttribute("aria-label", on ? "FDV, bildet er med" : "FDV, ta bildet med");
+  return node;
 }
 
 function bestButton(photo, pressed, onClick) {

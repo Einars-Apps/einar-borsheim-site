@@ -4440,7 +4440,7 @@ function mountReport(route) {
     el("section", { class: "card continue" }, [
       el("h2", { class: "h-app" }, "Arbeidsrapport med bilder"),
       el("p", { class: "meta" }, "PDF med arbeidsbeskrivelsen og alle bilder som ikke er slettet, eldst først. Zip-filen har de samme bildene."),
-      el("p", { class: "meta" }, "Merk bildene som skal med i FDV med «Ta med i FDV». Er ingen merket, tas alle bilder som ikke er slettet med."),
+      el("p", { class: "meta" }, "Trykk FDV på bildene som skal med i FDV-rapporten. Er ingen merket, tas alle bilder med."),
       button("Arbeidsrapport med bilder (PDF)", {
         class: "btn btn-primary btn-block",
         icon: "file",

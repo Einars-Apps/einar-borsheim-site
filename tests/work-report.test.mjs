@@ -21,8 +21,11 @@ test("arbeidsrapporten tar bilder som ikke er slettet, og FDV tar merkede når n
   assert.equal(collect.includes("approvedWorkPhoto"), false);
   assert.match(app, /fdvPhotosForReport\(reportShots\)/);
   assert.match(app, /isTrashedPhoto\(photo\)\) continue/);
-  assert.match(app, /Ta med i FDV/);
-  assert.match(app, /Merk bildene som skal med i FDV/);
+  const photoView = readFileSync("www/js/photo-view.js", "utf8");
+  assert.match(photoView, /button\("FDV"/);
+  assert.equal(photoView.includes("Ta med i FDV"), false);
+  assert.match(photoView, /is-fdv/);
+  assert.match(app, /Trykk FDV på bildene som skal med i FDV-rapporten\. Er ingen merket, tas alle bilder med\./);
 });
 
 test("zip-navn bruker dato, klokkeslett og løpenummer", () => {
@@ -77,5 +80,6 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(kunde, /jspdf\.umd\.min\.js/);
   assert.match(kunde, /kunde\.js\?v=20270102/);
   const www = readFileSync("www/index.html", "utf8");
-  assert.match(www, /app\.js\?v=20270102/);
+  assert.match(www, /app\.js\?v=20270103/);
+  assert.match(www, /app\.css\?v=20270103/);
 });
