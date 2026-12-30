@@ -34,6 +34,11 @@ export function workPhotoCaption(photo) {
   return String(photo?.caption || photo?.comment || photo?.itemText || "").trim();
 }
 
+export function previewWatermarkText(customerName) {
+  const name = String(customerName || "").trim();
+  return name ? `${name} · Forhåndsvisning – ikke betalt` : "Forhåndsvisning – ikke betalt";
+}
+
 export function workDateRange(photos) {
   const times = (photos || []).map((photo) => captureMillis(photo)).filter((time) => time != null).sort((a, b) => a - b);
   if (!times.length) return "";

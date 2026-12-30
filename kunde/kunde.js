@@ -85,7 +85,7 @@ import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
 import { generateWorkReportPdf } from "../www/js/pdf.js";
-import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, workDateRange } from "../www/js/work-report.js";
+import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, previewWatermarkText, workDateRange } from "../www/js/work-report.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -127,6 +127,7 @@ function watchPayments() {
     if (document.getElementById("cost-slot")) paintCost();
     paintFdv();
     paintAllocation();
+    if (document.getElementById("seksjon-dokumentasjon")) render();
   }, (error) => console.error(error));
 }
 
@@ -545,11 +546,23 @@ function render() {
       el("h3", {}, "Arbeidsrapport med bilder"),
       demo() ? el("p", { class: "muted demo-note" }, "Her kan du laste ned arbeidsrapporten og bildene. Det er de samme bildene som vises i galleriet.") : null,
       el("p", { class: "muted" }, "Rapporten har arbeidsbeskrivelsen og bildene i den rekkefølgen de ble tatt."),
+      workReportOpen() ? null : el("p", { class: "muted" }, "Kan lastes ned når sluttoppgjøret er betalt."),
       el("div", { class: "k-download k-stack" }, [
-        el("button", { type: "button", class: "btn btn-primary k-download", onClick: () => downloadWorkReport("pdf") }, "Last ned arbeidsrapport (PDF)"),
-        el("button", { type: "button", class: "btn btn-ghost k-download", onClick: () => downloadWorkReport("zip") }, "Last ned alle bilder (zip)"),
+        el("button", {
+          type: "button",
+          class: "btn btn-primary k-download",
+          disabled: workReportOpen() ? null : true,
+          onClick: () => downloadWorkReport("pdf"),
+        }, "Last ned arbeidsrapport (PDF)"),
+        el("button", {
+          type: "button",
+          class: "btn btn-ghost k-download",
+          disabled: workReportOpen() ? null : true,
+          onClick: () => downloadWorkReport("zip"),
+        }, "Last ned alle bilder (zip)"),
         el("p", { class: "muted", id: "work-report-status" }, ""),
       ]),
+      workReportOpen() ? null : el("div", { id: "work-report-preview", class: "work-preview" }),
     ]);
     if (reportCopy) {
       documentation.append(
@@ -669,6 +682,7 @@ function render() {
   paintCost();
   paintPayments();
   paintFdv();
+  paintWorkPreview();
   paintAllocation();
 
   paintPortalPhotos();
@@ -741,9 +755,16 @@ function withPortalPlace(photo) {
   return place ? { ...photo, ...place } : photo;
 }
 
+function workReportOpen() {
+  return fdvDownloadOpen({ project, payments });
+}
+
 function presentPhoto(photo) {
+  const thumb = displayUrl(photo.thumbUrl);
+  if (!workReportOpen()) {
+    return withPortalPlace({ ...photo, url: thumb, thumbUrl: thumb });
+  }
   const full = displayUrl(photo.url || photo.thumbUrl);
-  const thumb = displayUrl(photo.thumbUrl || photo.url);
   return withPortalPlace({ ...photo, url: full, thumbUrl: thumb || full });
 }
 
@@ -816,7 +837,74 @@ async function loadPortalPhotoBlob(photo) {
   return response.blob();
 }
 
+function protectPreview(node) {
+  node.addEventListener("contextmenu", (event) => event.preventDefault());
+  node.addEventListener("dragstart", (event) => event.preventDefault());
+  node.setAttribute("draggable", "false");
+}
+
+async function watermarkedPreview(photo, label) {
+  const src = displayUrl(photo.thumbUrl);
+  if (!src) throw new Error("miniatyr");
+  const image = await new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("bilde"));
+    img.src = src;
+  });
+  const max = 480;
+  const scale = Math.min(1, max / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
+  canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(-Math.PI / 6);
+  ctx.font = "600 16px sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.textAlign = "center";
+  for (let y = -canvas.height; y < canvas.height; y += 48) {
+    for (let x = -canvas.width; x < canvas.width; x += 220) {
+      ctx.fillText(label, x, y);
+    }
+  }
+  ctx.restore();
+  canvas.className = "work-preview-photo";
+  protectPreview(canvas);
+  return canvas;
+}
+
+async function paintWorkPreview() {
+  const slot = document.getElementById("work-report-preview");
+  if (!slot || workReportOpen()) return;
+  const label = previewWatermarkText(normalizedCustomerName(project?.customerName) || project?.customerName || "");
+  slot.replaceChildren(el("p", { class: "muted" }, "Forhåndsvisning. Bildene er merket og vist i lavere oppløsning til sluttoppgjøret er betalt."));
+  if (String(project?.reportText || "").trim()) slot.append(el("p", { class: "pre" }, project.reportText.trim()));
+  let photos = [];
+  try {
+    photos = await customerWorkPhotos();
+  } catch (error) {
+    console.error(error);
+  }
+  if (!slot.isConnected || workReportOpen()) return;
+  for (const photo of photos) {
+    const figure = el("figure", { class: "work-preview-figure" });
+    try {
+      figure.append(await watermarkedPreview(photo, label));
+    } catch (error) {
+      console.error(error);
+      figure.append(el("p", { class: "muted" }, "Bildet kan ikke vises i forhåndsvisningen."));
+    }
+    const caption = [photoWhen(photo), photo.caption || photo.comment || ""].filter(Boolean).join(" · ");
+    if (caption) figure.append(el("figcaption", { class: "muted" }, caption));
+    slot.append(figure);
+  }
+}
+
 async function downloadWorkReport(kind) {
+  if (!workReportOpen()) return;
   const status = document.getElementById("work-report-status");
   const say = (text) => {
     if (status) status.textContent = text;

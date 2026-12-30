@@ -423,6 +423,17 @@ textarea { min-height: 96px; }
 #hms a { font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; margin-right: 12px; }
 #hms .hms-preview { width: 100%; max-height: 280px; object-fit: contain; border-radius: 12px; background: #141c18; }
 
+.work-preview-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.work-preview-figure { margin: 12px 0 0; }
+
 .pdf-link {
   display: flex;
   min-height: 56px;

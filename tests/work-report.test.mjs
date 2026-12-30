@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { zipPhotoFileName, workDateRange, orderedWorkPhotos } from "../www/js/work-report.js";
+import { previewWatermarkText, zipPhotoFileName, workDateRange, orderedWorkPhotos } from "../www/js/work-report.js";
 import { zipStore } from "../www/js/zip.js";
+
+test("forhåndsvisningen merkes med kundenavn", () => {
+  assert.equal(previewWatermarkText("Kari"), "Kari · Forhåndsvisning – ikke betalt");
+  assert.equal(previewWatermarkText(""), "Forhåndsvisning – ikke betalt");
+});
 
 test("zip-navn bruker dato, klokkeslett og løpenummer", () => {
   const photo = { takenAt: "2026-12-16T13:05:00.000Z", url: "https://example.com/bilde.jpg" };
@@ -33,7 +38,13 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(docs, /Arbeidsrapport med bilder/);
   assert.match(docs, /Last ned arbeidsrapport \(PDF\)/);
   assert.match(docs, /Last ned alle bilder \(zip\)/);
-  assert.equal(docs.includes("fdvDownloadOpen"), false);
+  assert.match(portal, /fdvDownloadOpen\(\{ project, payments \}\)/);
+  assert.match(docs, /Kan lastes ned når sluttoppgjøret er betalt/);
+  assert.match(portal, /Forhåndsvisning – ikke betalt|previewWatermarkText/);
+  assert.match(portal, /photo\.thumbUrl/);
+  const storage = readFileSync("storage.rules", "utf8");
+  assert.match(storage, /fileName\.matches\('thumb-\.\*'\) \|\| fdvReleased\(projectId\)/);
+  assert.match(storage, /customerPhotoRead\(projectId, fileName\)/);
   assert.match(portal, /collectSharedPhotos/);
   assert.match(portal, /portalSectionVisible\(project, "bilder"\)/);
   const app = readFileSync("www/app.js", "utf8");
@@ -44,7 +55,7 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(app, /deliverPdf\(result\.blob, result\.filename\)/);
   const kunde = readFileSync("kunde/index.html", "utf8");
   assert.match(kunde, /jspdf\.umd\.min\.js/);
-  assert.match(kunde, /kunde\.js\?v=20261230/);
+  assert.match(kunde, /kunde\.js\?v=20261231/);
   const www = readFileSync("www/index.html", "utf8");
-  assert.match(www, /app\.js\?v=20261230/);
+  assert.match(www, /app\.js\?v=20261231/);
 });
