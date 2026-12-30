@@ -813,7 +813,7 @@ async function customerWorkPhotos() {
     items,
     photosByItem,
     legacy: legacyAnnotated(),
-  }));
+  }).filter((photo) => photo.approved !== false && !isTrashedPhoto(photo)));
 }
 
 function savePortalFile(blob, filename) {

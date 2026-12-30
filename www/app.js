@@ -124,6 +124,8 @@ import {
   newGroupId,
   needsExifBackfill,
   photoKey,
+  approvedWorkPhoto,
+  fdvPhotosForReport,
   publishedPhotoKeys,
   redundantPhotoItem,
   sortPhotos,
@@ -1072,6 +1074,7 @@ async function saveReportPdf(project, reportText) {
       place: includeGps ? gpsLabel(photo) : null,
       takenAt: photo.takenAt || null,
       createdAt: photo.createdAt || null,
+      fdv: photo.fdv === true,
     };
     try {
       shot.dataUrl = await fetchWithRetry(photo.url);
@@ -1245,7 +1248,7 @@ async function saveReportPdf(project, reportText) {
     project: named,
     reportText,
     sections,
-    photos: sortPhotos(reportShots, "oldest"),
+    photos: sortPhotos(fdvPhotosForReport(reportShots), "oldest"),
   });
   const path = `projects/${project.id}/rapport/sluttrapport.pdf`;
   await storage.ref(path).put(result.blob, { contentType: "application/pdf" });
@@ -1307,21 +1310,22 @@ async function collectAdminWorkPhotos(projectId) {
   const photos = [];
   for (const item of items.docs) {
     const snap = await item.ref.collection("photos").get();
+    const itemData = item.data() || {};
     for (const photo of snap.docs) {
       const data = photo.data() || {};
-      if (isTrashedPhoto(data) || !data.url) continue;
+      if (!approvedWorkPhoto(data, itemData)) continue;
       photos.push({
         id: photo.id,
         itemId: item.id,
         ...data,
-        caption: data.caption || item.data()?.text || "",
+        caption: data.caption || itemData.text || "",
       });
     }
   }
   const legacy = await root.collection("photos").get();
   for (const photo of legacy.docs) {
     const data = photo.data() || {};
-    if (isTrashedPhoto(data) || !data.url) continue;
+    if (!approvedWorkPhoto(data)) continue;
     photos.push({ id: photo.id, ...data });
   }
   return orderedWorkPhotos(photos);
@@ -3377,6 +3381,16 @@ function photoHandlers(projectId, getPhotos) {
         toast("Kunne ikke hente bildet tilbake");
       }
     },
+    async onFdv(photo) {
+      if (!photo?.ref) return;
+      try {
+        await photo.ref.update({ fdv: photo.fdv !== true });
+        toast(photo.fdv === true ? "Bildet er tatt ut av FDV" : "Bildet er med i FDV");
+      } catch (error) {
+        console.error(error);
+        toast("Kunne ikke lagre FDV-valget");
+      }
+    },
     async onCaption(photo, value) {
       if (!photo?.ref) return;
       try {
@@ -4429,7 +4443,8 @@ function mountReport(route) {
     ]),
     el("section", { class: "card continue" }, [
       el("h2", { class: "h-app" }, "Arbeidsrapport med bilder"),
-      el("p", { class: "meta" }, "PDF med arbeidsbeskrivelsen og alle bilder som ikke ligger i papirkurven, eldst først. Zip-filen har originalbildene."),
+      el("p", { class: "meta" }, "PDF med arbeidsbeskrivelsen og alle godkjente bilder, eldst først. Zip-filen har de samme bildene."),
+      el("p", { class: "meta" }, "Merk bildene som skal med i FDV med «Ta med i FDV». Er ingen merket, tas alle godkjente bilder med."),
       button("Arbeidsrapport med bilder (PDF)", {
         class: "btn btn-primary btn-block",
         icon: "file",
