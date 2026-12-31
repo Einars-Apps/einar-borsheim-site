@@ -1187,6 +1187,7 @@ export function paymentProgress(summary, payments = []) {
       dueInc: balance.dueInc,
       dueEx: balance.dueEx,
       hasTotal: true,
+      basedOnIncurred: balance.basedOnIncurred === true,
     };
   }
   return {
@@ -1197,19 +1198,26 @@ export function paymentProgress(summary, payments = []) {
     dueInc: round2(invoiced.incVat - paid.incVat),
     dueEx: round2(invoiced.exVat - paid.exVat),
     hasTotal: false,
+    basedOnIncurred: false,
   };
 }
 
 export function paymentBalance(summary, payments = []) {
   const paid = paymentTotals(payments);
-  const totalEx = round2(summary?.estimated?.exVat || 0);
-  const totalInc = round2(summary?.estimated?.incVat || 0);
+  const estimatedEx = round2(summary?.estimated?.exVat || 0);
+  const estimatedInc = round2(summary?.estimated?.incVat || 0);
+  const incurredEx = round2(summary?.incurred?.exVat || 0);
+  const incurredInc = round2(summary?.incurred?.incVat || 0);
+  const basedOnIncurred = incurredEx > estimatedEx || incurredInc > estimatedInc;
+  const totalEx = round2(Math.max(estimatedEx, incurredEx));
+  const totalInc = round2(Math.max(estimatedInc, incurredInc));
   return {
     paid,
     totalEx,
     totalInc,
     dueEx: round2(totalEx - paid.exVat),
     dueInc: round2(totalInc - paid.incVat),
+    basedOnIncurred,
   };
 }
 
@@ -1241,7 +1249,9 @@ function paymentReportLines(payments = [], summary = null) {
   }
   lines.push(`Betalt hittil ${formatKr(balance.paid.incVat)} inkl. mva, ${formatKr(balance.paid.exVat)} eks. mva.`);
   if (summary) {
-    lines.push(`Totalt (endelig + estimert) ${formatKr(balance.totalInc)} inkl. mva, ${formatKr(balance.totalEx)} eks. mva.`);
+    lines.push(balance.basedOnIncurred
+      ? `Påløpt hittil ${formatKr(balance.totalInc)} inkl. mva, ${formatKr(balance.totalEx)} eks. mva. Sammenlignet med påløpt hittil, fordi estimert total er lavere.`
+      : `Totalt (endelig + estimert) ${formatKr(balance.totalInc)} inkl. mva, ${formatKr(balance.totalEx)} eks. mva.`);
     const over = balance.dueInc < 0 || balance.dueEx < 0;
     lines.push(`Gjenstår å betale ${formatKr(balance.dueInc)} inkl. mva, ${formatKr(balance.dueEx)} eks. mva.${over ? " Det er betalt mer enn totalen." : ""}`);
   } else if (progress.dueInc > 0 || progress.dueEx > 0) {
