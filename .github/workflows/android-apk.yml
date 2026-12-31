@@ -77,11 +77,10 @@ jobs:
 
       - name: Bygg debug-APK
         working-directory: android
-        env:
-          IK_VERSION_CODE: ${{ github.run_number + 1 }}
-          IK_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           set -euo pipefail
+          export IK_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
+          export IK_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
 
