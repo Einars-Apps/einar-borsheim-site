@@ -10,20 +10,11 @@ window.ADS_CONVERSIONS = {
   skjema: "AW-18535455222/gOXVCLDcxqsdEPazsoZF",
 };
 
-var adsKonfigurert = false;
-
 function samtykkeValg() {
   try { return localStorage.getItem("samtykke") || ""; } catch (error) { return ""; }
 }
 
-window.konfigurerGoogleAds = function () {
-  if (adsKonfigurert || samtykkeValg() !== "godtatt") return;
-  adsKonfigurert = true;
-  gtag("config", window.ADS_ID);
-};
-
 window.adsKonvertering = function (nokkel) {
-  if (samtykkeValg() !== "godtatt") return;
   var sendTo = window.ADS_CONVERSIONS && window.ADS_CONVERSIONS[nokkel];
   var prefix = window.ADS_ID + "/";
   if (!sendTo || sendTo.indexOf(prefix) !== 0) return;
@@ -31,8 +22,8 @@ window.adsKonvertering = function (nokkel) {
   gtag("event", "conversion", { send_to: sendTo, value: 1.0, currency: "NOK" });
 };
 
-var stored = samtykkeValg();
-
+// Consent Mode v2, advanced: standard er avslått, taggene lastes likevel.
+// Lagret samtykke oppdateres før config, så hendelser bruker riktig tilstand.
 gtag("consent", "default", {
   ad_storage: "denied",
   ad_user_data: "denied",
@@ -41,15 +32,15 @@ gtag("consent", "default", {
   wait_for_update: 500,
 });
 
-if (stored === "godtatt") {
+if (samtykkeValg() === "godtatt") {
   gtag("consent", "update", {
     ad_storage: "granted",
     ad_user_data: "granted",
     ad_personalization: "granted",
     analytics_storage: "granted",
   });
-  window.konfigurerGoogleAds();
 }
 
 gtag("js", new Date());
 gtag("config", "G-XCQTBQVK7C");
+gtag("config", window.ADS_ID);
