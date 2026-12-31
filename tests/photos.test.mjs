@@ -189,6 +189,10 @@ test("portalen henter bilder også når posten ikke har et kort", () => {
   assert.match(hydrate, /loadVisible/);
   assert.match(portal, /openPhotoViewer\(index >= 0 \? series : usable/);
   assert.match(portal, /galleryShowsPager/);
+  assert.match(portal, /paintPortalPhotos\(\{ anchor: true \}\)/);
+  assert.match(portal, /restoreGalleryPlace/);
+  assert.match(portal, /focus\(\{ preventScroll: true \}\)/);
+  assert.match(portal, /event\.preventDefault\(\)/);
   assert.match(readFileSync(new URL("../kunde/kunde.css", import.meta.url), "utf8"), /grid-template-columns: 1fr 1fr 1fr/);
 });
 

@@ -122,7 +122,7 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(app, /deliverPdf\(result\.blob, result\.filename\)/);
   const kunde = readFileSync("kunde/index.html", "utf8");
   assert.match(kunde, /jspdf\.umd\.min\.js/);
-  assert.match(kunde, /kunde\.js\?v=20270106/);
+  assert.match(kunde, /kunde\.js\?v=20270108/);
   const www = readFileSync("www/index.html", "utf8");
   assert.match(www, /app\.js\?v=20270107/);
   assert.match(www, /app\.css\?v=20270105/);
