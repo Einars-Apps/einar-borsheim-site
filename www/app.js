@@ -21,7 +21,10 @@ import {
   portalUrl,
   previewOpenMode,
   shareTokenPlan,
+  projectShareSubject,
   projectShareText,
+  customerShareMail,
+  customerSharePlan,
   randomToken,
   reminderPlan,
   reminderShareText,
@@ -440,11 +443,21 @@ async function copyLink(url) {
   }
 }
 
-function openShareSheet({ title, text, url, phone, email }) {
-  const targets = shareTargets({ phone, email, text, url, subject: title });
+function openShareSheet({ title, text, url, phone, email, subject }) {
+  const targets = shareTargets({ phone, email, text, url, subject: subject || title });
+  const hasEmail = String(email || "").includes("@");
   sheet(title, el("div", { class: "stack" }, [
-    el("p", { class: "meta" }, "Lenken er klar. Del den på SMS eller e-post, eller kopier den."),
+    el("p", { class: "meta" }, hasEmail
+      ? "E-posten åpnes ferdig utfylt til kunden. Den sendes fra e-postkontoen på denne enheten. Velg post@einar-borsheim.com som avsender hvis du blir spurt."
+      : "Lenken er klar. Del den på SMS eller e-post, eller kopier den."),
     ...targets.map((target) => el("a", { class: "btn btn-primary btn-block", href: target.href }, target.label)),
+    button("Del på annen måte", {
+      class: "btn btn-ghost btn-block",
+      onClick: async () => {
+        const result = await shareText(title, text, url);
+        if (result === "fallback") await copyLink(url);
+      },
+    }),
     button("Kopier lenke", { class: "btn btn-ghost btn-block", onClick: () => copyLink(url) }),
   ]));
 }
@@ -521,8 +534,34 @@ async function shareProject(project, year) {
   try {
     const token = await ensureToken(project);
     const url = portalUrl(project.id, token);
-    const text = year ? reminderShareText(project, year, url) : projectShareText(project, url);
-    const result = await shareText(year ? "Påminnelse til kunde" : "Del med kunde", text, url);
+    if (year) {
+      const text = reminderShareText(project, year, url);
+      const result = await shareText("Påminnelse til kunde", text, url);
+      if (result === "fallback") await copyLink(url);
+      return result !== "cancel";
+    }
+    const text = projectShareText(project, url);
+    const subject = projectShareSubject(project);
+    const plan = customerSharePlan({ email: project.customerEmail });
+    if (plan === "queue") {
+      const mail = customerShareMail(project, url);
+      await db.collection("mail").add({ ...mail, createdAt: stamp() });
+      toast("E-posten er lagt i køen til kunden");
+      return true;
+    }
+    if (plan === "mailto") {
+      openShareSheet({
+        title: "Del med kunde",
+        subject,
+        text,
+        url,
+        phone: project.customerPhone,
+        email: project.customerEmail,
+      });
+      return true;
+    }
+    toast("Kunden har ingen e-post. Del eller kopier lenken.");
+    const result = await shareText("Del med kunde", text, url);
     if (result === "fallback") await copyLink(url);
     return result !== "cancel";
   } catch (error) {
