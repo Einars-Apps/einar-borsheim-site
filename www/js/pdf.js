@@ -1,6 +1,6 @@
 import { COMPANY } from "./company.js";
 import { formatDay } from "./logic.js";
-import { fdvMaintenanceText, reportDetailSections } from "./work-report.js";
+import { FDV_PROBLEM_TEXT, fdvMaintenanceText, fdvScopeLine, reportDetailSections } from "./work-report.js";
 
 let fontCache;
 let logoCache;
@@ -134,14 +134,11 @@ export async function generatePdfBlob(model) {
   if (logo) pdf.addImage(logo, "PNG", pageW - margin - 30, 9, 30, 30);
 
   y = 58;
-  write("SLUTTRAPPORT", { size: 11, bold: true, color: accent, gap: 1 });
+  write("FDV", { size: 11, bold: true, color: accent, gap: 1 });
   write(model.project.name || "Prosjekt", { size: 20, bold: true, gap: 2 });
 
   const info = [
-    model.project.customerName ? `Oppdragsgiver: ${model.project.customerName}` : "",
     model.project.address ? `Adresse: ${model.project.address}` : "",
-    model.project.description ? `Om oppdraget: ${model.project.description}` : "",
-    model.project.completedAt ? `Ferdig: ${formatDay(model.project.completedAt)}` : "Status: Pågår",
     `Rapport laget: ${new Date().toLocaleString("nb-NO")}`,
   ].filter(Boolean);
   for (const line of info) write(line, { size: 11, gap: 0.8 });
@@ -153,19 +150,7 @@ export async function generatePdfBlob(model) {
   pdf.line(margin, y, pageW - margin, y);
   gap(6);
 
-  const details = reportDetailSections({
-    reportSolution: model.project?.reportSolution,
-    reportProducts: model.project?.reportProducts,
-    reportText: model.reportText,
-  });
-  if (!details.length) {
-    write("Arbeid utført", { size: 14, bold: true, gap: 2 });
-    write("Ingen beskrivelse av utført arbeid er skrevet inn.", { size: 11, color: [90, 106, 98] });
-  }
-  for (const section of details) {
-    write(section.title, { size: 14, bold: true, gap: 2 });
-    write(section.text, { size: 11, gap: 2 });
-  }
+  write(fdvScopeLine(model.project), { size: 11, gap: 2 });
 
   const maintenance = String(model.fdvMaintenance ?? fdvMaintenanceText(model.project)).trim();
   if (maintenance) {
@@ -174,9 +159,13 @@ export async function generatePdfBlob(model) {
     write(maintenance, { size: 11, gap: 2 });
   }
 
+  gap(3);
+  write("Ved tegn på problemer", { size: 14, bold: true, gap: 2 });
+  write(FDV_PROBLEM_TEXT, { size: 11, gap: 2 });
+
   if (model.photos?.length) {
     gap(3);
-    write("Bilder", { size: 14, bold: true, gap: 2 });
+    write("FDV-bilder", { size: 14, bold: true, gap: 2 });
     for (const photo of model.photos) {
       try {
         await drawPhoto(photo);
@@ -184,36 +173,6 @@ export async function generatePdfBlob(model) {
         console.error(error);
         write("(Et bilde kunne ikke settes inn i rapporten.)", { size: 10, color: [141, 90, 18] });
       }
-    }
-  }
-
-  for (const section of model.sections || []) {
-    if (!section.items?.length) continue;
-    gap(3);
-    write(section.title, { size: 14, bold: true, gap: 2 });
-    for (const item of section.items) {
-      const heading = [item.title, formatWhenSafe(item.createdAt)].filter(Boolean).join("  ·  ");
-      if (heading) write(heading, { size: 12, bold: true, gap: 1 });
-      if (item.text) write(item.text, { size: 11, gap: 1.5 });
-      if (item.stars) write(`Vurdering: ${item.stars} av 5`, { size: 11, bold: true });
-      for (const photo of item.photos || []) {
-        try {
-          await drawPhoto(photo);
-        } catch (error) {
-          console.error(error);
-          write("(Et bilde kunne ikke settes inn i rapporten.)", { size: 10, color: [141, 90, 18] });
-        }
-      }
-      for (const comment of item.comments || []) {
-        const who = comment.source === "kunde" ? "Kunde" : "Einar";
-        write(`${who}${comment.createdAt ? ` · ${formatWhenSafe(comment.createdAt)}` : ""}`, {
-          size: 9,
-          color: [90, 106, 98],
-          gap: 0.4,
-        });
-        write(comment.text, { size: 11, gap: 1.4 });
-      }
-      gap(2);
     }
   }
 
@@ -333,6 +292,7 @@ export async function generateWorkReportPdf(model) {
   const info = [
     model.project.customerName ? `Oppdragsgiver: ${model.project.customerName}` : "",
     model.project.address ? `Adresse: ${model.project.address}` : "",
+    model.project.completedAt ? `Avsluttet: ${formatDay(model.project.completedAt)}` : "",
     model.dateRange ? `Periode: ${model.dateRange}` : "",
     `Rapport laget: ${new Date().toLocaleString("nb-NO")}`,
   ].filter(Boolean);
@@ -349,11 +309,11 @@ export async function generateWorkReportPdf(model) {
     reportProducts: model.reportProducts ?? model.project?.reportProducts,
     reportText: model.reportText,
   });
-  if (!details.length) write("Arbeidet ble utført i henhold til tilbud/avtale.", { size: 11, gap: 2 });
   for (const section of details) {
     write(section.title, { size: 14, bold: true, gap: 2 });
     write(section.text, { size: 11, gap: 2 });
   }
+  write("Arbeidet ble utført i henhold til tilbud/avtale.", { size: 11, gap: 2 });
 
   y += 3;
   write("Bilder", { size: 14, bold: true, gap: 2 });

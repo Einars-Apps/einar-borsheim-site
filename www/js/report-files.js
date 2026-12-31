@@ -50,7 +50,7 @@ export function reportStoragePath(projectId, filename) {
 
 export function formatFileSize(bytes) {
   const size = Number(bytes);
-  if (!Number.isFinite(size) || size < 0) return "";
+  if (!Number.isFinite(size) || size <= 0) return "";
   if (size < 1024) return `${Math.round(size)} B`;
   if (size < 1024 * 1024) return `${Math.round(size / 1024)} kB`;
   const mb = size / (1024 * 1024);

@@ -86,7 +86,7 @@ import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
 import { generateWorkReportPdf } from "../www/js/pdf.js";
-import { buildPhotoZip, buildWorkReportPhotos, fdvMaintenanceText, orderedWorkPhotos, previewWatermarkText, reportDetailSections, workDateRange } from "../www/js/work-report.js";
+import { FDV_PROBLEM_TEXT, buildPhotoZip, buildWorkReportPhotos, fdvMaintenanceText, fdvScopeLine, orderedWorkPhotos, previewWatermarkText, reportDetailSections, workDateRange } from "../www/js/work-report.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -356,7 +356,7 @@ function showFdvFiles(slot, files) {
   const stack = el("div", { class: "k-stack" });
   if (lead) stack.append(lead);
   for (const file of files) {
-    const meta = [formatWhen(file.updated), formatFileSize(file.size)].filter(Boolean).join(" · ");
+    const meta = [formatWhen(file.updated), file.size ? formatFileSize(file.size) : ""].filter(Boolean).join(" · ");
     const block = reportLink(file.url, file.name);
     if (meta) block.insertBefore(el("p", { class: "muted" }, meta), block.children[1] || null);
     stack.append(block);
@@ -570,13 +570,17 @@ function render() {
           el("p", { class: "pre" }, section.text),
         );
       }
+      workReport.append(el("p", {}, "Arbeidet ble utført i henhold til tilbud/avtale."));
     }
     const fdvReport = el("section", { class: "k-doc-part k-stack" }, [
       el("h3", {}, "FDV – forvaltning, drift og vedlikehold"),
       el("p", { class: "muted" }, "Hvordan anlegget bør følges opp fremover: hva du bør sjekke, og hvor ofte."),
+      el("p", {}, fdvScopeLine(project)),
       el("div", { id: "fdv-slot" }),
       fdvMaintenanceText(project) ? el("h4", {}, "Anbefalt vedlikehold") : null,
       fdvMaintenanceText(project) ? el("p", { class: "pre" }, fdvMaintenanceText(project)) : null,
+      el("h4", {}, "Ved tegn på problemer"),
+      el("p", {}, FDV_PROBLEM_TEXT),
       el("h4", {}, "FDV-bilder"),
       el("div", { id: "fdv-photos" }),
     ]);
@@ -902,6 +906,7 @@ async function paintWorkPreview() {
   for (const section of reportDetailSections(project || {})) {
     slot.append(el("h3", {}, section.title), el("p", { class: "pre" }, section.text));
   }
+  slot.append(el("p", {}, "Arbeidet ble utført i henhold til tilbud/avtale."));
   let photos = [];
   try {
     photos = await customerWorkPhotos();

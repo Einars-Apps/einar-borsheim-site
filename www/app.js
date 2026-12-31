@@ -1242,11 +1242,7 @@ async function saveReportPdf(project, reportText) {
   const named = { ...project, customerName };
   const result = await generatePdfBlob({
     project: named,
-    reportText,
-    reportSolution: project.reportSolution || "",
-    reportProducts: project.reportProducts || "",
     fdvMaintenance: fdvMaintenanceText(project),
-    sections,
     photos: sortPhotos(fdvPhotosForReport(reportShots), "oldest"),
   });
   const path = `projects/${project.id}/rapport/sluttrapport.pdf`;
@@ -4433,13 +4429,16 @@ function mountReport(route) {
   });
 
   root.append(
-    el("p", { class: "lead" }, "Arbeidsrapporten skrives når jobben er ferdig og beskriver det som er gjort. FDV-rapporten tar med anbefalt vedlikehold fremover."),
+    el("p", { class: "lead" }, "Arbeidsrapporten og FDV er to ulike dokumenter. Ikke bland teksten."),
+    el("h2", { class: "h-app" }, "Arbeidsrapport"),
+    el("p", { class: "meta" }, "Her hører det hjemme hva som ble gjort, i fortid: løsningen, produktene som ble brukt og arbeidet som ble utført."),
     field("Arbeid utført", text),
     micButton(text),
     field("Løsning", solution),
     field("Viktige produkter", products),
+    el("h2", { class: "h-app" }, "FDV"),
+    el("p", { class: "meta" }, "Her hører vedlikehold fremover hjemme: hva som skal sjekkes, og hvor ofte. Trykk FDV på bildene som skal med i FDV-rapporten. Er ingen merket, tas alle bilder med."),
     field("Anbefalt vedlikehold", maintenance),
-    el("p", { class: "meta" }, "Dette står i FDV-rapporten. Skriv hva kunden bør sjekke eller gjøre, og hvor ofte."),
     status,
     el("div", { class: "action-row" }, [
       button("Lag utkast fra notater", { class: "btn btn-ghost", onClick: () => fillDraft(false) }),
