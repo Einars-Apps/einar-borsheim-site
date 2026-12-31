@@ -1,6 +1,6 @@
 import { COMPANY } from "./company.js";
 import { formatDay } from "./logic.js";
-import { reportDetailSections } from "./work-report.js";
+import { fdvMaintenanceText, reportDetailSections } from "./work-report.js";
 
 let fontCache;
 let logoCache;
@@ -160,11 +160,18 @@ export async function generatePdfBlob(model) {
   });
   if (!details.length) {
     write("Arbeid utført", { size: 14, bold: true, gap: 2 });
-    write("Ingen sammendrag er skrevet inn.", { size: 11, color: [90, 106, 98] });
+    write("Ingen beskrivelse av utført arbeid er skrevet inn.", { size: 11, color: [90, 106, 98] });
   }
   for (const section of details) {
     write(section.title, { size: 14, bold: true, gap: 2 });
     write(section.text, { size: 11, gap: 2 });
+  }
+
+  const maintenance = String(model.fdvMaintenance ?? fdvMaintenanceText(model.project)).trim();
+  if (maintenance) {
+    gap(3);
+    write("Anbefalt vedlikehold", { size: 14, bold: true, gap: 2 });
+    write(maintenance, { size: 11, gap: 2 });
   }
 
   if (model.photos?.length) {
@@ -342,7 +349,7 @@ export async function generateWorkReportPdf(model) {
     reportProducts: model.reportProducts ?? model.project?.reportProducts,
     reportText: model.reportText,
   });
-  if (!details.length) write("Ingen arbeidsbeskrivelse er skrevet inn.", { size: 11, color: [90, 106, 98] });
+  if (!details.length) write("Arbeidet ble utført i henhold til tilbud/avtale.", { size: 11, gap: 2 });
   for (const section of details) {
     write(section.title, { size: 14, bold: true, gap: 2 });
     write(section.text, { size: 11, gap: 2 });

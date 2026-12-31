@@ -411,7 +411,9 @@ export function buildLocalDraft(project, items, extras = {}) {
   if (customerName) lines.push(`Kunde: ${customerName}`);
   lines.push("");
   lines.push("Arbeid utført");
-  lines.push("Skriv om hva som ble gjort. Punktene under er hentet fra notatene i prosjektet og kan redigeres.");
+  lines.push("Beskriv bare det som er utført. Hva som skulle gjøres står i tilbudet/avtalen.");
+  lines.push("Arbeidet ble utført i henhold til tilbud/avtale.");
+  lines.push("Punktene under er hentet fra notatene i prosjektet og kan redigeres.");
   lines.push("");
 
   const groups = [
@@ -420,7 +422,6 @@ export function buildLocalDraft(project, items, extras = {}) {
     ["tillegg", "Tillegg"],
     ["avvik", "Avvik"],
     ["kunde", "Grunnlag fra kunde"],
-    ["tilbud", "Tilbud"],
   ];
 
   for (const [kind, heading] of groups) {
