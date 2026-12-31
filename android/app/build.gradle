@@ -7,8 +7,10 @@ android {
         applicationId "no.einarborsheim.internkontroll"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        def ikVersionCode = System.getenv("IK_VERSION_CODE") ?: (project.findProperty("IK_VERSION_CODE") ?: "1")
+        def ikVersionName = System.getenv("IK_VERSION_NAME") ?: (project.findProperty("IK_VERSION_NAME") ?: "1.0")
+        versionCode ikVersionCode.toString().toInteger()
+        versionName ikVersionName.toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
