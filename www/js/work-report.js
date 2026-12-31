@@ -38,6 +38,21 @@ export function previewWatermarkText() {
   return "Forhåndsvisning";
 }
 
+export const DEFAULT_FDV_MAINTENANCE = [
+  "Sjekk og tøm sandfang 1–2 ganger i året, helst vår og høst.",
+  "Spyl drensledningen ved behov, eller hvert 5.–10. år.",
+  "Hold takrenner og nedløp rene.",
+  "Se etter at terrenget fortsatt heller bort fra grunnmuren.",
+  "Hold drenskum, utløp og inspeksjonspunkter frie for løv, jord og røtter.",
+].join("\n");
+
+export function fdvMaintenanceText(project = {}) {
+  if (project && Object.prototype.hasOwnProperty.call(project, "fdvMaintenance")) {
+    return String(project.fdvMaintenance || "").trim();
+  }
+  return DEFAULT_FDV_MAINTENANCE;
+}
+
 export function reportDetailSections(source = {}) {
   const sections = [];
   const solution = String(source.reportSolution || "").trim();

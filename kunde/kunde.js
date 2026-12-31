@@ -85,7 +85,7 @@ import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
 import { generateWorkReportPdf } from "../www/js/pdf.js";
-import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, previewWatermarkText, reportDetailSections, workDateRange } from "../www/js/work-report.js";
+import { buildPhotoZip, buildWorkReportPhotos, fdvMaintenanceText, orderedWorkPhotos, previewWatermarkText, reportDetailSections, workDateRange } from "../www/js/work-report.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -543,6 +543,8 @@ function render() {
       demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.dokumentasjon) : null,
       el("h3", {}, "FDV-rapport"),
       el("div", { id: "fdv-slot" }),
+      fdvMaintenanceText(project) ? el("h3", {}, "Anbefalt vedlikehold") : null,
+      fdvMaintenanceText(project) ? el("p", { class: "pre" }, fdvMaintenanceText(project)) : null,
       el("h3", {}, "Arbeidsrapport med bilder"),
       demo() ? el("p", { class: "muted demo-note" }, "Her kan du laste ned arbeidsrapporten og bildene. Det er de samme bildene som vises i galleriet.") : null,
       el("p", { class: "muted" }, "Rapporten har arbeidsbeskrivelsen og bildene i den rekkefølgen de ble tatt."),

@@ -411,7 +411,7 @@ export function buildLocalDraft(project, items, extras = {}) {
   if (customerName) lines.push(`Kunde: ${customerName}`);
   lines.push("");
   lines.push("Arbeid utført");
-  lines.push("Skriv om hva som ble gjort. Punktene under er hentet fra notatene i prosjektet og kan redigeres.");
+  lines.push("Beskriv i fortid hva som ble gjort. Punktene under er hentet fra notatene i prosjektet og kan redigeres.");
   lines.push("");
 
   const groups = [

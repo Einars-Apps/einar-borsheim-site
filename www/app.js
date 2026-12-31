@@ -50,7 +50,7 @@ import {
   withTimeout,
 } from "./js/upload-queue.js";
 import { generatePdfBlob, generateWorkReportPdf } from "./js/pdf.js";
-import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, workDateRange } from "./js/work-report.js";
+import { buildPhotoZip, buildWorkReportPhotos, fdvMaintenanceText, orderedWorkPhotos, workDateRange } from "./js/work-report.js";
 import {
   DEFAULT_BYGGFORSK_REFERENCE,
   assessDrainage,
@@ -1245,6 +1245,7 @@ async function saveReportPdf(project, reportText) {
     reportText,
     reportSolution: project.reportSolution || "",
     reportProducts: project.reportProducts || "",
+    fdvMaintenance: fdvMaintenanceText(project),
     sections,
     photos: sortPhotos(fdvPhotosForReport(reportShots), "oldest"),
   });
@@ -4380,9 +4381,10 @@ function uploadReportPdf(storageRef, file, onProgress) {
 function mountReport(route) {
   const root = el("div", { class: "screen" });
   main.append(root);
-  const text = el("textarea", { rows: "8", maxlength: "8000", placeholder: "Skriv hva som ble gjort, slik det skal stå i sluttrapporten." });
-  const solution = el("textarea", { rows: "4", maxlength: "4000", placeholder: "Hvordan jobben ble løst, for eksempel dreneringen." });
-  const products = el("textarea", { rows: "5", maxlength: "4000", placeholder: "Ett produkt per linje, for eksempel rørtype og dimensjon." });
+  const text = el("textarea", { rows: "8", maxlength: "8000", placeholder: "Skriv i fortid hva som ble gjort. F.eks. Det ble gravd opp langs grunnmuren og lagt nytt drensrør 110 mm." });
+  const solution = el("textarea", { rows: "4", maxlength: "4000", placeholder: "Beskriv i fortid hvordan jobben ble løst. F.eks. Dreneringen ble lagt med fall mot sandfang." });
+  const products = el("textarea", { rows: "5", maxlength: "4000", placeholder: "Ett produkt per linje, slik det ble brukt. F.eks. Drensrør 110 mm" });
+  const maintenance = el("textarea", { rows: "6", maxlength: "4000" });
   const status = el("p", { class: "meta save-state" }, "");
   const pdfLine = el("p", { class: "meta" }, "");
   const workStatus = el("p", { class: "meta" }, "");
@@ -4415,6 +4417,7 @@ function mountReport(route) {
         reportText: text.value,
         reportSolution: solution.value,
         reportProducts: products.value,
+        fdvMaintenance: maintenance.value,
       }, text.value);
       await paintReportFiles();
       toast(outcome.skipped
@@ -4430,11 +4433,13 @@ function mountReport(route) {
   });
 
   root.append(
-    el("p", { class: "lead" }, "Sammendraget, endringer, avvik og godkjente bilder med kommentarer samles i én PDF. Kunden laster den ned fra portalen."),
+    el("p", { class: "lead" }, "Arbeidsrapporten skrives når jobben er ferdig og beskriver det som er gjort. FDV-rapporten tar med anbefalt vedlikehold fremover."),
     field("Arbeid utført", text),
     micButton(text),
     field("Løsning", solution),
     field("Viktige produkter", products),
+    field("Anbefalt vedlikehold", maintenance),
+    el("p", { class: "meta" }, "Dette står i FDV-rapporten. Skriv hva kunden bør sjekke eller gjøre, og hvor ofte."),
     status,
     el("div", { class: "action-row" }, [
       button("Lag utkast fra notater", { class: "btn btn-ghost", onClick: () => fillDraft(false) }),
@@ -4647,6 +4652,7 @@ function mountReport(route) {
     if (!reportDirty && document.activeElement !== text) text.value = data.reportText || "";
     if (!reportDirty && document.activeElement !== solution) solution.value = data.reportSolution || "";
     if (!reportDirty && document.activeElement !== products) products.value = data.reportProducts || "";
+    if (!reportDirty && document.activeElement !== maintenance) maintenance.value = fdvMaintenanceText(data);
     paintReportFdv(data);
     backfillReportFiles(data);
   }));
@@ -4668,6 +4674,7 @@ function mountReport(route) {
           reportText: text.value,
           reportSolution: solution.value,
           reportProducts: products.value,
+          fdvMaintenance: maintenance.value,
           updatedAt: stamp(),
         });
         if (rev !== reportRev) return;
@@ -4682,6 +4689,7 @@ function mountReport(route) {
   text.addEventListener("input", saveReportFields);
   solution.addEventListener("input", saveReportFields);
   products.addEventListener("input", saveReportFields);
+  maintenance.addEventListener("input", saveReportFields);
 
   subs.push(db.collection("projects").doc(route.projectId).collection("items").onSnapshot((snap) => {
     ratings.replaceChildren();
