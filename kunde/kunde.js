@@ -968,18 +968,20 @@ function galleryPager(view) {
     class: "btn btn-ghost",
     disabled: view.page <= 1 ? true : null,
   }, "Forrige");
-  prev.addEventListener("click", () => {
+  prev.addEventListener("click", (event) => {
+    event.preventDefault();
     galleryPageNumber = view.page - 1;
-    paintPortalPhotos();
+    paintPortalPhotos({ anchor: true });
   });
   const next = el("button", {
     type: "button",
     class: "btn btn-ghost",
     disabled: view.page >= view.pages ? true : null,
   }, "Neste");
-  next.addEventListener("click", () => {
+  next.addEventListener("click", (event) => {
+    event.preventDefault();
     galleryPageNumber = view.page + 1;
-    paintPortalPhotos();
+    paintPortalPhotos({ anchor: true });
   });
   bar.append(prev);
   for (const label of galleryPageLabels(view.pages, view.page)) {
@@ -993,9 +995,10 @@ function galleryPager(view) {
       class: "btn btn-ghost",
       "aria-current": page === view.page ? "page" : null,
     }, label);
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
       galleryPageNumber = page;
-      paintPortalPhotos();
+      paintPortalPhotos({ anchor: true });
     });
     bar.append(button);
   }
@@ -1025,7 +1028,30 @@ function appendPhotoGallery(host, photos, all) {
   }
 }
 
-function paintPortalPhotos() {
+function reserveGalleryHeight(host, pageSize) {
+  const grid = host.querySelector(".k-gallery");
+  if (!grid) return;
+  const columns = (window.innerWidth || 0) >= 720 ? 3 : 2;
+  const rows = Math.ceil(Math.max(1, pageSize) / columns);
+  const gap = 10;
+  const width = grid.clientWidth || host.clientWidth || 320;
+  const cell = Math.max(80, (width - gap * (columns - 1)) / columns);
+  grid.style.minHeight = `${Math.round(rows * cell + (rows - 1) * gap)}px`;
+}
+
+function restoreGalleryPlace(host, beforeTop) {
+  const top = host.getBoundingClientRect().top;
+  if (beforeTop < 0 || beforeTop > window.innerHeight - 8) {
+    window.scrollTo(0, Math.max(0, window.scrollY + top));
+  } else {
+    const delta = top - beforeTop;
+    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+  }
+  const current = host.querySelector(".k-pages [aria-current='page']");
+  current?.focus({ preventScroll: true });
+}
+
+function paintPortalPhotos(options = {}) {
   const flat = portalFlat();
   const photosOn = portalSectionVisible(project, "bilder");
   const gallery = photosOn ? reportGalleryPhotos() : [];
@@ -1034,12 +1060,15 @@ function paintPortalPhotos() {
   galleryPageNumber = view.page;
   const galleryKeys = new Set(gallery.map(photoKey));
   const host = document.getElementById("seksjon-bilder");
+  const beforeTop = options.anchor && host ? host.getBoundingClientRect().top : null;
   if (host) {
     host.hidden = !photosOn || (gallery.length === 0 && !demo());
     host.replaceChildren(el("h2", {}, "Bilder"));
     if (demo()) host.append(el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.bilder));
     appendPhotoGallery(host, view.photos, gallery);
+    reserveGalleryHeight(host, pageSize);
     if (galleryShowsPager(gallery.length, pageSize)) host.append(galleryPager(view));
+    if (beforeTop != null) restoreGalleryPlace(host, beforeTop);
   }
   const shown = new Set(gallery.map(photoKey));
   for (const [itemId, photos] of portalPhotos) {

@@ -120,6 +120,7 @@ select:disabled {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+  min-height: 220px;
 }
 .k-gallery figure { margin: 0; min-width: 0; }
 .k-thumb {
