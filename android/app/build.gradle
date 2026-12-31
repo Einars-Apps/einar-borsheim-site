@@ -18,6 +18,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        debug {
+            // CI setter IK_DEBUG_KEYSTORE til Einars debug.keystore, så appen får samme signatur som på telefonen.
+            def ikDebugKeystore = System.getenv("IK_DEBUG_KEYSTORE")
+            if (ikDebugKeystore) {
+                storeFile file(ikDebugKeystore)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
