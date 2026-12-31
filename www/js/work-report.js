@@ -46,6 +46,24 @@ export const DEFAULT_FDV_MAINTENANCE = [
   "Hold drenskum, utløp og inspeksjonspunkter frie for løv, jord og røtter.",
 ].join("\n");
 
+export const FDV_PROBLEM_TEXT = "Ved tegn på problemer: se etter vann som blir stående, fukt ved grunnmuren, eller sandfang og nedløp som ikke tar unna. Ta kontakt hvis noe av dette dukker opp.";
+
+export function fdvScopeLine(project = {}) {
+  const day = project?.completedAt ? formatDaySafe(project.completedAt) : "";
+  const when = day ? ` som ble lagt ${day}` : "";
+  return `Gjelder anlegget${when}. Hva som ble gjort, står i arbeidsrapporten.`;
+}
+
+function formatDaySafe(value) {
+  try {
+    const date = value?.toDate ? value.toDate() : new Date(value?.seconds ? value.seconds * 1000 : value);
+    if (Number.isNaN(date.getTime())) return "";
+    return new Intl.DateTimeFormat("nb-NO", { day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
+  } catch {
+    return "";
+  }
+}
+
 export function fdvMaintenanceText(project = {}) {
   if (project && Object.prototype.hasOwnProperty.call(project, "fdvMaintenance")) {
     return String(project.fdvMaintenance || "").trim();

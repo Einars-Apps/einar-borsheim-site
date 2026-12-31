@@ -60,6 +60,7 @@ import {
   DEMO_GUIDE,
   DEMO_GUIDE_TITLE,
   DEMO_SECTION_NOTES,
+  portalReportText,
   reviewByline,
 } from "../www/js/demo.js";
 import { FDV_FETCH_ERROR, fdvDownloadOpen } from "../www/js/fdv.js";
@@ -76,6 +77,7 @@ import {
   galleryPageSize,
   galleryShowsPager,
   isTrashedPhoto,
+  fdvPhotosForReport,
   photoKey,
   photoTag,
   redundantPhotoItem,
@@ -85,7 +87,7 @@ import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
 import { generateWorkReportPdf } from "../www/js/pdf.js";
-import { buildPhotoZip, buildWorkReportPhotos, fdvMaintenanceText, orderedWorkPhotos, previewWatermarkText, reportDetailSections, workDateRange } from "../www/js/work-report.js";
+import { FDV_PROBLEM_TEXT, buildPhotoZip, buildWorkReportPhotos, fdvMaintenanceText, fdvScopeLine, orderedWorkPhotos, previewWatermarkText, reportDetailSections, workDateRange } from "../www/js/work-report.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -355,7 +357,7 @@ function showFdvFiles(slot, files) {
   const stack = el("div", { class: "k-stack" });
   if (lead) stack.append(lead);
   for (const file of files) {
-    const meta = [formatWhen(file.updated), formatFileSize(file.size)].filter(Boolean).join(" · ");
+    const meta = [formatWhen(file.updated), file.size ? formatFileSize(file.size) : ""].filter(Boolean).join(" · ");
     const block = reportLink(file.url, file.name);
     if (meta) block.insertBefore(el("p", { class: "muted" }, meta), block.children[1] || null);
     stack.append(block);
@@ -536,18 +538,13 @@ function render() {
     ]));
   }
 
-  const reportCopy = docsOn ? String(project.reportText || "").trim() : "";
+  const reportCopy = docsOn ? portalReportText(project).trim() : "";
   if (docsOn) {
-    const documentation = el("section", { class: "k-card k-stack", id: "seksjon-dokumentasjon" }, [
-      el("h2", {}, "Dokumentasjon"),
-      demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.dokumentasjon) : null,
-      el("h3", {}, "FDV-rapport"),
-      el("div", { id: "fdv-slot" }),
-      fdvMaintenanceText(project) ? el("h3", {}, "Anbefalt vedlikehold") : null,
-      fdvMaintenanceText(project) ? el("p", { class: "pre" }, fdvMaintenanceText(project)) : null,
-      el("h3", {}, "Arbeidsrapport med bilder"),
+    const workReport = el("section", { class: "k-doc-part k-doc-work k-stack" }, [
+      el("p", { class: "k-doc-badge" }, "1 · Arbeidsrapport"),
+      el("h3", {}, "Arbeidsrapport"),
+      el("p", { class: "muted" }, "Hva som ble gjort: løsningen, produktene som ble brukt og bilder fra hele jobben."),
       demo() ? el("p", { class: "muted demo-note" }, "Her kan du laste ned arbeidsrapporten og bildene. Det er de samme bildene som vises i galleriet.") : null,
-      el("p", { class: "muted" }, "Rapporten har arbeidsbeskrivelsen og bildene i den rekkefølgen de ble tatt."),
       workReportOpen() ? null : el("p", { class: "muted" }, "Den ferdige arbeidsrapporten med alle bilder kan lastes ned når jobben er avsluttet."),
       el("div", { class: "k-download k-stack" }, [
         el("button", {
@@ -566,14 +563,36 @@ function render() {
       ]),
       workReportOpen() ? null : el("div", { id: "work-report-preview", class: "work-preview" }),
     ]);
-    for (const section of reportDetailSections(project)) {
-      if (section.title === "Arbeid utført" && !reportCopy) continue;
-      documentation.append(
-        el("h3", {}, section.title),
-        section.title === "Arbeid utført" && demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.arbeid) : null,
-        el("p", { class: "pre" }, section.text),
-      );
+    if (workReportOpen()) {
+      for (const section of reportDetailSections({ ...project, reportText: portalReportText(project) })) {
+        if (section.title === "Arbeid utført" && !reportCopy) continue;
+        workReport.append(
+          el("h4", {}, section.title),
+          section.title === "Arbeid utført" && demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.arbeid) : null,
+          el("p", { class: "pre" }, section.text),
+        );
+      }
+      workReport.append(el("p", {}, "Arbeidet ble utført i henhold til tilbud/avtale."));
     }
+    const fdvReport = el("section", { class: "k-doc-part k-doc-fdv k-stack" }, [
+      el("p", { class: "k-doc-badge" }, "2 · FDV"),
+      el("h3", {}, "FDV – forvaltning, drift og vedlikehold"),
+      el("p", { class: "muted" }, "Hvordan anlegget bør følges opp fremover: hva du bør sjekke, og hvor ofte."),
+      el("p", {}, fdvScopeLine(project)),
+      el("div", { id: "fdv-slot" }),
+      fdvMaintenanceText(project) ? el("h4", {}, "Anbefalt vedlikehold") : null,
+      fdvMaintenanceText(project) ? el("p", { class: "pre" }, fdvMaintenanceText(project)) : null,
+      el("h4", {}, "Ved tegn på problemer"),
+      el("p", {}, FDV_PROBLEM_TEXT),
+      el("h4", {}, "FDV-bilder"),
+      el("div", { id: "fdv-photos" }),
+    ]);
+    const documentation = el("section", { class: "k-card k-stack", id: "seksjon-dokumentasjon" }, [
+      el("h2", {}, "Dokumentasjon"),
+      el("p", { class: "muted" }, DEMO_SECTION_NOTES.dokumentasjon),
+      workReport,
+      fdvReport,
+    ]);
     viewProject.append(documentation);
   }
   if (portalSectionVisible(project, "bilder")) {
@@ -865,11 +884,18 @@ async function watermarkedPreview(photo, label) {
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate(-Math.PI / 6);
-  ctx.font = "500 13px sans-serif";
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.font = "700 15px sans-serif";
   ctx.textAlign = "center";
-  for (let y = -canvas.height; y < canvas.height; y += 48) {
-    for (let x = -canvas.width; x < canvas.width; x += 220) {
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = "rgba(0,0,0,0.7)";
+  ctx.fillStyle = "rgba(255,255,255,0.86)";
+  const stepY = Math.max(92, Math.round(canvas.height / 2.2));
+  const stepX = Math.max(210, Math.round(canvas.width / 2.1));
+  for (let y = -canvas.height; y < canvas.height; y += stepY) {
+    for (let x = -canvas.width; x < canvas.width; x += stepX) {
+      ctx.strokeText(label, x, y);
       ctx.fillText(label, x, y);
     }
   }
@@ -887,9 +913,10 @@ async function paintWorkPreview() {
     el("h3", {}, "Arbeidsrapport – forhåndsvisning"),
     el("p", { class: "muted" }, "Du får den ferdige rapporten i full kvalitet når prosjektet er avsluttet."),
   );
-  for (const section of reportDetailSections(project || {})) {
+  for (const section of reportDetailSections({ ...(project || {}), reportText: portalReportText(project || {}) })) {
     slot.append(el("h3", {}, section.title), el("p", { class: "pre" }, section.text));
   }
+  slot.append(el("p", {}, "Arbeidet ble utført i henhold til tilbud/avtale."));
   let photos = [];
   try {
     photos = await customerWorkPhotos();
@@ -909,6 +936,14 @@ async function paintWorkPreview() {
     if (caption) figure.append(el("figcaption", { class: "muted" }, caption));
     slot.append(figure);
   }
+  if (!slot.isConnected || workReportOpen()) return;
+  slot.append(previewWatermark(label));
+}
+
+function previewWatermark(label) {
+  const mark = el("div", { class: "work-preview-mark", "aria-hidden": "true" });
+  for (let index = 0; index < 9; index += 1) mark.append(el("span", {}, label));
+  return mark;
 }
 
 async function downloadWorkReport(kind) {
@@ -935,7 +970,7 @@ async function downloadWorkReport(kind) {
     const built = await buildWorkReportPhotos(photos, progress, loadPortalPhotoBlob);
     const result = await generateWorkReportPdf({
       project,
-      reportText: portalSectionVisible(project, "dokumentasjon") ? String(project.reportText || "") : "",
+      reportText: portalSectionVisible(project, "dokumentasjon") ? portalReportText(project) : "",
       reportSolution: portalSectionVisible(project, "dokumentasjon") ? String(project.reportSolution || "") : "",
       reportProducts: portalSectionVisible(project, "dokumentasjon") ? String(project.reportProducts || "") : "",
       dateRange: workDateRange(photos),
@@ -1051,6 +1086,19 @@ function restoreGalleryPlace(host, beforeTop) {
   current?.focus({ preventScroll: true });
 }
 
+function paintFdvPhotos() {
+  const slot = document.getElementById("fdv-photos");
+  if (!slot) return;
+  const photos = fdvPhotosForReport(reportGalleryPhotos());
+  slot.replaceChildren();
+  if (!photos.length) {
+    slot.append(el("p", { class: "muted" }, "Ingen FDV-bilder ennå."));
+    return;
+  }
+  const figures = portalFigures(photos, photos);
+  if (figures) slot.append(figures);
+}
+
 function paintPortalPhotos(options = {}) {
   const flat = portalFlat();
   const photosOn = portalSectionVisible(project, "bilder");
@@ -1070,6 +1118,7 @@ function paintPortalPhotos(options = {}) {
     if (galleryShowsPager(gallery.length, pageSize)) host.append(galleryPager(view));
     if (beforeTop != null) restoreGalleryPlace(host, beforeTop);
   }
+  paintFdvPhotos();
   const shown = new Set(gallery.map(photoKey));
   for (const [itemId, photos] of portalPhotos) {
     const media = document.getElementById(`media-${itemId}`);

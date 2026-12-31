@@ -50,6 +50,7 @@ import {
   withTimeout,
 } from "./js/upload-queue.js";
 import { generatePdfBlob, generateWorkReportPdf } from "./js/pdf.js";
+import { portalReportText } from "./js/demo.js";
 import { buildPhotoZip, buildWorkReportPhotos, fdvMaintenanceText, orderedWorkPhotos, workDateRange } from "./js/work-report.js";
 import {
   DEFAULT_BYGGFORSK_REFERENCE,
@@ -1242,11 +1243,7 @@ async function saveReportPdf(project, reportText) {
   const named = { ...project, customerName };
   const result = await generatePdfBlob({
     project: named,
-    reportText,
-    reportSolution: project.reportSolution || "",
-    reportProducts: project.reportProducts || "",
     fdvMaintenance: fdvMaintenanceText(project),
-    sections,
     photos: sortPhotos(fdvPhotosForReport(reportShots), "oldest"),
   });
   const path = `projects/${project.id}/rapport/sluttrapport.pdf`;
@@ -1363,7 +1360,7 @@ async function downloadAdminWorkReport(projectId, kind, status) {
     const built = await buildWorkReportPhotos(photos, progress, loadAdminPhotoBlob);
     const result = await generateWorkReportPdf({
       project,
-      reportText: project.reportText || "",
+      reportText: portalReportText(project),
       reportSolution: project.reportSolution || "",
       reportProducts: project.reportProducts || "",
       dateRange: workDateRange(photos),
@@ -4433,13 +4430,16 @@ function mountReport(route) {
   });
 
   root.append(
-    el("p", { class: "lead" }, "Arbeidsrapporten skrives når jobben er ferdig og beskriver det som er gjort. FDV-rapporten tar med anbefalt vedlikehold fremover."),
+    el("p", { class: "lead" }, "Arbeidsrapporten og FDV er to ulike dokumenter. Ikke bland teksten."),
+    el("h2", { class: "h-app" }, "Arbeidsrapport"),
+    el("p", { class: "meta" }, "Her hører det hjemme hva som ble gjort, i fortid: løsningen, produktene som ble brukt og arbeidet som ble utført."),
     field("Arbeid utført", text),
     micButton(text),
     field("Løsning", solution),
     field("Viktige produkter", products),
+    el("h2", { class: "h-app" }, "FDV"),
+    el("p", { class: "meta" }, "Her hører vedlikehold fremover hjemme: hva som skal sjekkes, og hvor ofte. Trykk FDV på bildene som skal med i FDV-rapporten. Er ingen merket, tas alle bilder med."),
     field("Anbefalt vedlikehold", maintenance),
-    el("p", { class: "meta" }, "Dette står i FDV-rapporten. Skriv hva kunden bør sjekke eller gjøre, og hvor ofte."),
     status,
     el("div", { class: "action-row" }, [
       button("Lag utkast fra notater", { class: "btn btn-ghost", onClick: () => fillDraft(false) }),
@@ -4649,7 +4649,7 @@ function mountReport(route) {
   subs.push(db.collection("projects").doc(route.projectId).onSnapshot((snap) => {
     if (!snap.exists) return;
     const data = snap.data();
-    if (!reportDirty && document.activeElement !== text) text.value = data.reportText || "";
+    if (!reportDirty && document.activeElement !== text) text.value = portalReportText(data);
     if (!reportDirty && document.activeElement !== solution) solution.value = data.reportSolution || "";
     if (!reportDirty && document.activeElement !== products) products.value = data.reportProducts || "";
     if (!reportDirty && document.activeElement !== maintenance) maintenance.value = fdvMaintenanceText(data);

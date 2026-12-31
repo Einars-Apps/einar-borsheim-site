@@ -7,6 +7,16 @@ import { zipStore } from "../www/js/zip.js";
 
 test("forhåndsvisningen merkes bare med Forhåndsvisning", () => {
   assert.equal(previewWatermarkText(), "Forhåndsvisning");
+  const portalPreview = readFileSync("kunde/kunde.js", "utf8");
+  assert.match(portalPreview, /work-preview-mark/);
+  assert.match(portalPreview, /if \(!slot \|\| workReportOpen\(\)\) return;/);
+  const previewCss = readFileSync("kunde/kunde.css", "utf8");
+  assert.match(previewCss, /\.work-preview-mark/);
+  assert.match(previewCss, /text-shadow:/);
+  assert.match(previewCss, /-webkit-text-stroke:/);
+  assert.match(portalPreview, /strokeText\(label, x, y\)/);
+  assert.match(portalPreview, /1 · Arbeidsrapport/);
+  assert.match(portalPreview, /2 · FDV/);
   assert.equal(previewWatermarkText("Kari"), "Forhåndsvisning");
 });
 
@@ -59,6 +69,8 @@ test("FDV får standard vedlikehold til Einar lagrer sin egen tekst", () => {
   const report = app.slice(app.indexOf("function mountReport"), app.indexOf("function paintReportFdv"));
   assert.match(report, /Beskriv bare det som er utført\. Hva som skulle gjøres står i tilbudet\/avtalen\./);
   assert.match(report, /field\("Anbefalt vedlikehold", maintenance\)/);
+  assert.match(report, /el\("h2", \{ class: "h-app" \}, "Arbeidsrapport"\)/);
+  assert.match(report, /el\("h2", \{ class: "h-app" \}, "FDV"\)/);
   assert.match(report, /fdvMaintenance: maintenance\.value/);
   const pdf = readFileSync("www/js/pdf.js", "utf8");
   const fdv = pdf.slice(pdf.indexOf("export async function generatePdfBlob"), pdf.indexOf("export async function generateWorkReportPdf"));
@@ -67,9 +79,22 @@ test("FDV får standard vedlikehold til Einar lagrer sin egen tekst", () => {
   assert.equal(work.includes("project.description"), false);
   assert.equal(/offer|costLines|planned/.test(work), false);
   assert.match(fdv, /Anbefalt vedlikehold/);
+  assert.match(fdv, /Ved tegn på problemer/);
+  assert.equal(fdv.includes("Løsning"), false);
+  assert.equal(fdv.includes("Arbeid utført"), false);
+  assert.equal(fdv.includes("Viktige produkter"), false);
+  assert.equal(fdv.includes("reportDetailSections"), false);
   assert.equal(work.includes("Anbefalt vedlikehold"), false);
+  assert.match(work, /Avsluttet:/);
   const portal = readFileSync("kunde/kunde.js", "utf8");
   assert.match(portal, /Anbefalt vedlikehold/);
+  const docsBlock = portal.slice(portal.indexOf("const workReport"), portal.indexOf('id: "seksjon-bilder"'));
+  const workBlock = docsBlock.slice(docsBlock.indexOf("Arbeidsrapport"), docsBlock.indexOf("FDV – forvaltning"));
+  const fdvBlock = docsBlock.slice(docsBlock.indexOf("FDV – forvaltning"));
+  assert.equal(workBlock.includes("Anbefalt vedlikehold"), false);
+  assert.equal(workBlock.includes("fdv-photos"), false);
+  assert.equal(fdvBlock.includes("Last ned arbeidsrapport"), false);
+  assert.equal(fdvBlock.includes("work-report-preview"), false);
 });
 
 test("zip-navn bruker dato, klokkeslett og løpenummer", () => {
@@ -97,8 +122,12 @@ test("zip-filen starter med PK og inneholder filnavnet", () => {
 
 test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => {
   const portal = readFileSync("kunde/kunde.js", "utf8");
-  const docs = portal.slice(portal.indexOf("seksjon-dokumentasjon"), portal.indexOf("seksjon-bilder"));
-  assert.match(docs, /Arbeidsrapport med bilder/);
+  const docs = portal.slice(portal.indexOf("const workReport"), portal.indexOf('id: "seksjon-bilder"'));
+  assert.match(docs, /Arbeidsrapport/);
+  assert.match(docs, /FDV – forvaltning, drift og vedlikehold/);
+  assert.match(readFileSync("www/js/demo.js", "utf8"), /Du får to dokumenter fra jobben/);
+  assert.equal(docs.indexOf("Arbeidsrapport") < docs.indexOf("FDV – forvaltning, drift og vedlikehold"), true);
+  assert.match(docs, /fdv-photos/);
   assert.match(docs, /Last ned arbeidsrapport \(PDF\)/);
   assert.match(docs, /Last ned alle bilder \(zip\)/);
   assert.match(portal, /fdvDownloadOpen\(\{ project, payments \}\)/);
@@ -122,8 +151,8 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(app, /deliverPdf\(result\.blob, result\.filename\)/);
   const kunde = readFileSync("kunde/index.html", "utf8");
   assert.match(kunde, /jspdf\.umd\.min\.js/);
-  assert.match(kunde, /kunde\.js\?v=20270108/);
+  assert.match(kunde, /kunde\.js\?v=20270113/);
   const www = readFileSync("www/index.html", "utf8");
-  assert.match(www, /app\.js\?v=20270107/);
+  assert.match(www, /app\.js\?v=20270113/);
   assert.match(www, /app\.css\?v=20270105/);
 });

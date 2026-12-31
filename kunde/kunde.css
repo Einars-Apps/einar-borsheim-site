@@ -54,6 +54,7 @@
 #seksjon-prisoppsummering,
 #seksjon-dokumentasjon {
   scroll-margin-top: 4.2rem;
+  gap: 1.2rem;
 }
 button:disabled,
 textarea:disabled,
@@ -64,6 +65,26 @@ select:disabled {
 }
 
 .k-stack { display: flex; flex-direction: column; gap: 0.8rem; }
+.k-doc-part {
+  border: 2px solid #c5d5ce;
+  border-radius: 14px;
+  padding: 1rem;
+  background: #f7faf8;
+}
+.k-doc-work { border-color: #0f6b4c; background: #f4faf7; }
+.k-doc-fdv { border-color: #8a6a3b; background: #fbf8f3; }
+.k-doc-badge {
+  margin: 0;
+  width: fit-content;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.k-doc-work .k-doc-badge { background: #e5f3ee; color: #0c5344; }
+.k-doc-fdv .k-doc-badge { background: #f3e8d6; color: #6d4712; }
+.k-doc-part h4 { margin: 0.2rem 0 0; font-size: 1rem; }
 .k-card {
   background: #fff;
   border: 1px solid var(--line);
@@ -434,6 +455,33 @@ textarea { min-height: 96px; }
   user-select: none;
 }
 .work-preview-figure { margin: 12px 0 0; }
+.work-preview { position: relative; }
+.work-preview-mark {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-content: space-around;
+  justify-items: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+.work-preview-mark span {
+  transform: rotate(-24deg);
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.7px rgba(0, 0, 0, 0.62);
+  paint-order: stroke fill;
+  text-shadow:
+    -1px -1px 0 rgba(0, 0, 0, 0.78),
+    1px -1px 0 rgba(0, 0, 0, 0.78),
+    -1px 1px 0 rgba(0, 0, 0, 0.78),
+    1px 1px 0 rgba(0, 0, 0, 0.78),
+    0 0 4px rgba(0, 0, 0, 0.55);
+}
 
 .pdf-link {
   display: flex;

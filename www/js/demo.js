@@ -8,6 +8,13 @@ export const DEMO_LOCKED = "Låst i eksempelprosjektet.";
 
 export const DEMO_FDV_NOTE = "Her kan du laste ned FDV-rapporten som eksempel. I et ekte prosjekt er den låst til jobben er meldt ferdig og sluttoppgjøret er på plass.";
 
+export const DEMO_WORK_TEXT = "Det ble drenert langs grunnmuren med singel, fiberduk, 10 cm XPS og grunnmursplast. Takvannet ble lagt i tette rør i egen grøft.";
+
+export function portalReportText(project) {
+  if (project?.isDemo === true) return DEMO_WORK_TEXT;
+  return String(project?.reportText || "");
+}
+
 function locked(text) {
   return `${text} ${DEMO_LOCKED}`;
 }
@@ -26,7 +33,7 @@ export const DEMO_SECTION_NOTES = {
   bilder: "Her ser du bildene jeg tar underveis, steg for steg. Under hvert bilde står steget det hører til.",
   bildesteg: "Slik så det ut på dette steget.",
   hms: "Slik sikrer jeg jobben, så den kan gjøres trygt.",
-  dokumentasjon: "Her samler jeg FDV-rapporten og det som ble gjort.",
+  dokumentasjon: "Du får to dokumenter fra jobben: en arbeidsrapport som viser hva som ble gjort, og en FDV med råd om vedlikehold fremover.",
   arbeid: "Her skriver jeg med egne ord hva som ble gjort.",
   dokumenter: locked("Her samler jeg tegninger og dokumenter. I et ekte prosjekt kan du også laste opp selv."),
   grunnlag: locked("I et ekte prosjekt kan du laste opp tegninger og dokumenter her."),
