@@ -349,7 +349,7 @@ export async function generateWorkReportPdf(model) {
     reportProducts: model.reportProducts ?? model.project?.reportProducts,
     reportText: model.reportText,
   });
-  if (!details.length) write("Ingen beskrivelse av utført arbeid er skrevet inn.", { size: 11, color: [90, 106, 98] });
+  if (!details.length) write("Arbeidet ble utført i henhold til tilbud/avtale.", { size: 11, gap: 2 });
   for (const section of details) {
     write(section.title, { size: 14, bold: true, gap: 2 });
     write(section.text, { size: 11, gap: 2 });

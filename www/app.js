@@ -4381,8 +4381,8 @@ function uploadReportPdf(storageRef, file, onProgress) {
 function mountReport(route) {
   const root = el("div", { class: "screen" });
   main.append(root);
-  const text = el("textarea", { rows: "8", maxlength: "8000", placeholder: "Skriv i fortid hva som ble gjort. F.eks. Det ble gravd opp langs grunnmuren og lagt nytt drensrør 110 mm." });
-  const solution = el("textarea", { rows: "4", maxlength: "4000", placeholder: "Beskriv i fortid hvordan jobben ble løst. F.eks. Dreneringen ble lagt med fall mot sandfang." });
+  const text = el("textarea", { rows: "8", maxlength: "8000", placeholder: "Beskriv bare det som er utført. Hva som skulle gjøres står i tilbudet/avtalen. F.eks. Det ble gravd opp langs grunnmuren og lagt nytt drensrør 110 mm." });
+  const solution = el("textarea", { rows: "4", maxlength: "4000", placeholder: "Beskriv bare det som er utført. Hva som skulle gjøres står i tilbudet/avtalen. F.eks. Dreneringen ble lagt med fall mot sandfang." });
   const products = el("textarea", { rows: "5", maxlength: "4000", placeholder: "Ett produkt per linje, slik det ble brukt. F.eks. Drensrør 110 mm" });
   const maintenance = el("textarea", { rows: "6", maxlength: "4000" });
   const status = el("p", { class: "meta save-state" }, "");

@@ -233,7 +233,7 @@ test("bildemal og godkjenning", () => {
   });
   assert.match(line, /Avtalt \(Kari\)/);
   assert.equal(/godkjenning/.test(line), false);
-  assert.match(buildLocalDraft({ name: "Drenering" }, [{
+  const offerDraft = buildLocalDraft({ name: "Drenering" }, [{
     id: "1",
     kind: "tilbud",
     title: "Ekstra kummer",
@@ -243,7 +243,11 @@ test("bildemal og godkjenning", () => {
     approvalStatus: "godkjent",
     approvedByName: "Kari",
     approvedAt: "2026-03-02T10:00:00Z",
-  }]), /Ekstra kummer/);
+  }]);
+  assert.equal(offerDraft.includes("Ekstra kummer"), false);
+  assert.equal(offerDraft.includes("To kummer til"), false);
+  assert.match(offerDraft, /Arbeidet ble utført i henhold til tilbud\/avtale\./);
+  assert.match(offerDraft, /Beskriv bare det som er utført/);
 });
 
 test("tilbake går ett steg og minimerer bare fra starten", () => {

@@ -57,12 +57,15 @@ test("FDV får standard vedlikehold til Einar lagrer sin egen tekst", () => {
   assert.equal(fdvMaintenanceText({ fdvMaintenance: "Sjekk kummen." }), "Sjekk kummen.");
   const app = readFileSync("www/app.js", "utf8");
   const report = app.slice(app.indexOf("function mountReport"), app.indexOf("function paintReportFdv"));
-  assert.match(report, /Skriv i fortid hva som ble gjort/);
+  assert.match(report, /Beskriv bare det som er utført\. Hva som skulle gjøres står i tilbudet\/avtalen\./);
   assert.match(report, /field\("Anbefalt vedlikehold", maintenance\)/);
   assert.match(report, /fdvMaintenance: maintenance\.value/);
   const pdf = readFileSync("www/js/pdf.js", "utf8");
   const fdv = pdf.slice(pdf.indexOf("export async function generatePdfBlob"), pdf.indexOf("export async function generateWorkReportPdf"));
   const work = pdf.slice(pdf.indexOf("export async function generateWorkReportPdf"));
+  assert.match(work, /Arbeidet ble utført i henhold til tilbud\/avtale\./);
+  assert.equal(work.includes("project.description"), false);
+  assert.equal(/offer|costLines|planned/.test(work), false);
   assert.match(fdv, /Anbefalt vedlikehold/);
   assert.equal(work.includes("Anbefalt vedlikehold"), false);
   const portal = readFileSync("kunde/kunde.js", "utf8");
@@ -121,6 +124,6 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(kunde, /jspdf\.umd\.min\.js/);
   assert.match(kunde, /kunde\.js\?v=20270106/);
   const www = readFileSync("www/index.html", "utf8");
-  assert.match(www, /app\.js\?v=20270106/);
+  assert.match(www, /app\.js\?v=20270107/);
   assert.match(www, /app\.css\?v=20270105/);
 });
