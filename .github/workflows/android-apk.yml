@@ -81,11 +81,24 @@ jobs:
           set -euo pipefail
           export IK_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
           export IK_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          export IK_DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: Gi APK-en fast navn
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Internkontroll.apk
+
+      - name: Sjekk at signaturen er Einars
+        run: |
+          set -euo pipefail
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          got=$("$signer" verify --print-certs Internkontroll.apk | grep -i 'SHA-256 digest' | head -n 1 | awk '{print $NF}')
+          want="0052e890907344434638205767e9033f33960075b72891fb2446f0709228cb2d"
+          echo "Signatur: $got"
+          if [ "$got" != "$want" ]; then
+            echo "Feil signatur. APK-en ville ikke oppdatere appen på telefonen, så den publiseres ikke."
+            exit 1
+          fi
 
       - name: Last opp APK som artifact
         uses: actions/upload-artifact@v4
