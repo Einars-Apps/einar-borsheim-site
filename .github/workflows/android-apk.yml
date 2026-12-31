@@ -1,0 +1,110 @@
+name: Internkontroll APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "www/**"
+      - "android/**"
+      - "package*.json"
+      - "capacitor.config.*"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: internkontroll-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hent koden
+        uses: actions/checkout@v4
+
+      - name: Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Installer avhengigheter
+        run: npm ci
+
+      - name: Synk Android-prosjektet
+        run: npx cap sync android
+
+      - name: Legg inn debug-nøkkel
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_DEBUG_KEYSTORE_B64}" ]; then
+            echo "Mangler secret ANDROID_DEBUG_KEYSTORE_B64. Uten Einars debug.keystore får APK-en en annen signatur, og telefonen kan ikke oppdatere appen."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            echo "ANDROID_DEBUG_KEYSTORE_B64 kunne ikke dekodes til en keystore."
+            exit 1
+          fi
+
+      - name: Legg inn google-services.json hvis secret finnes
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GOOGLE_SERVICES_JSON_B64}" ]; then
+            echo "GOOGLE_SERVICES_JSON_B64 mangler. APK-en bygges, men push-varsler blir ikke med."
+            exit 0
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > android/app/google-services.json
+          if [ ! -s android/app/google-services.json ]; then
+            echo "GOOGLE_SERVICES_JSON_B64 kunne ikke dekodes."
+            exit 1
+          fi
+
+      - name: Bygg debug-APK
+        working-directory: android
+        env:
+          IK_VERSION_CODE: ${{ github.run_number + 1 }}
+          IK_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Gi APK-en fast navn
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Internkontroll.apk
+
+      - name: Last opp APK som artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Internkontroll
+          path: Internkontroll.apk
+          if-no-files-found: error
+
+      - name: Oppdater nedlastingen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          notes="Bygget $(date -u +%Y-%m-%d) fra commit ${GITHUB_SHA}."
+          if gh release view internkontroll-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit internkontroll-latest --repo "$GITHUB_REPOSITORY" --title "Internkontroll – siste versjon" --notes "$notes" --prerelease=false --latest
+            gh release upload internkontroll-latest Internkontroll.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create internkontroll-latest Internkontroll.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Internkontroll – siste versjon" --notes "$notes" --latest
+          fi
