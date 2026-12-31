@@ -50,16 +50,21 @@ service firebase.storage {
         );
     }
 
+    // Miniatyr kan leses underveis. Originalen følger samme lås som FDV.
+    function customerPhotoRead(projectId, fileName) {
+      return hasAccess(projectId) && (fileName.matches('thumb-.*') || fdvReleased(projectId));
+    }
+
     // Eldre bilder laa flatt under prosjektmappen. Beholdes for eksisterende filer.
     match /projects/{projectId}/{fileName} {
-      allow read: if isAdmin() || hasAccess(projectId) || isPublic(projectId);
+      allow read: if isAdmin() || isPublic(projectId) || customerPhotoRead(projectId, fileName);
       allow create: if (isAdmin() || (hasAccess(projectId) && notDemo(projectId))) && isImage();
       allow update, delete: if isAdmin();
     }
 
     // Nye bilder. Offentlig nettside bruker nedlastingslenker i references, ikke direkte lesing.
     match /projects/{projectId}/media/{fileName} {
-      allow read: if isAdmin() || hasAccess(projectId);
+      allow read: if isAdmin() || customerPhotoRead(projectId, fileName);
       allow create: if (isAdmin() || (hasAccess(projectId) && notDemo(projectId))) && isImage();
       allow update, delete: if isAdmin();
     }

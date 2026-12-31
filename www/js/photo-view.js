@@ -139,6 +139,7 @@ function stackCard(stack, ui, handlers) {
   const tools = el("div", { class: "photo-tools" });
   if (ui.selecting) tools.append(selectBox(best, ui.selected, handlers.onToggleSelect));
   tools.append(bestButton(best, true, () => handlers.onBest(best, stack)));
+  if (handlers.onFdv) tools.append(fdvButton(best, () => handlers.onFdv(best)));
   tools.append(iconButton("trash", "Slett bilde", "photo-trash", () => {
     if (!window.confirm(DELETE_PHOTO_CONFIRM)) return;
     handlers.onTrash(best);
@@ -172,6 +173,7 @@ function stackCard(stack, ui, handlers) {
       const rowTools = el("div", { class: "photo-tools" });
       if (ui.selecting) rowTools.append(selectBox(photo, ui.selected, handlers.onToggleSelect));
       rowTools.append(bestButton(photo, false, () => handlers.onBest(photo, stack)));
+      if (handlers.onFdv) rowTools.append(fdvButton(photo, () => handlers.onFdv(photo)));
       rowTools.append(iconButton("trash", "Slett bilde", "photo-trash", () => {
         if (!window.confirm(DELETE_PHOTO_CONFIRM)) return;
         handlers.onTrash(photo);
@@ -242,6 +244,17 @@ function photoMeta(photo) {
   }
   if (!bits.length && !place) return null;
   return line;
+}
+
+function fdvButton(photo, onClick) {
+  const on = photo?.fdv === true;
+  const node = button("FDV", {
+    class: on ? "btn photo-fdv is-fdv" : "btn photo-fdv",
+    onClick,
+  });
+  node.setAttribute("aria-pressed", on ? "true" : "false");
+  node.setAttribute("aria-label", on ? "FDV, bildet er med" : "FDV, ta bildet med");
+  return node;
 }
 
 function bestButton(photo, pressed, onClick) {

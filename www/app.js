@@ -49,7 +49,8 @@ import {
   showRetryButton,
   withTimeout,
 } from "./js/upload-queue.js";
-import { generatePdfBlob } from "./js/pdf.js";
+import { generatePdfBlob, generateWorkReportPdf } from "./js/pdf.js";
+import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, workDateRange } from "./js/work-report.js";
 import {
   DEFAULT_BYGGFORSK_REFERENCE,
   assessDrainage,
@@ -123,7 +124,7 @@ import {
   newGroupId,
   needsExifBackfill,
   photoKey,
-  publishedPhotoKeys,
+  fdvPhotosForReport,
   redundantPhotoItem,
   sortPhotos,
   uploadTimestamps,
@@ -1010,7 +1011,7 @@ async function collectContent(projectId) {
       reference: data.reference === true,
       createdAt: data.createdAt || null,
     });
-    photosByItem[id] = [{ id: doc.id, url: data.url, caption: data.caption || "", approved: data.approved !== false, createdAt: data.createdAt || null, uploadedAt: data.uploadedAt || null, takenAt: data.takenAt || null }];
+    photosByItem[id] = [{ id: doc.id, url: data.url, caption: data.caption || "", approved: data.approved !== false, trashed: data.trashed === true, fdv: data.fdv === true, createdAt: data.createdAt || null, uploadedAt: data.uploadedAt || null, takenAt: data.takenAt || null }];
     const comments = await root.collection("photos").doc(doc.id).collection("comments").get();
     commentsByItem[id] = comments.docs.map((entry) => entry.data());
   }
@@ -1055,7 +1056,6 @@ async function saveReportPdf(project, reportText) {
   const sections = [];
   let skipped = 0;
   const annotated = annotatePhotos(items, photosByItem);
-  const visibleKeys = publishedPhotoKeys(items, photosByItem);
   const reportShots = [];
   const seenShots = new Set();
   const includeGps = showGpsInReport(project);
@@ -1071,6 +1071,7 @@ async function saveReportPdf(project, reportText) {
       place: includeGps ? gpsLabel(photo) : null,
       takenAt: photo.takenAt || null,
       createdAt: photo.createdAt || null,
+      fdv: photo.fdv === true,
     };
     try {
       shot.dataUrl = await fetchWithRetry(photo.url);
@@ -1091,11 +1092,12 @@ async function saveReportPdf(project, reportText) {
         itemText: item.text || "",
         itemTitle: item.title || "",
       };
-      if (!photo.url || photo.approved === false || isTrashedPhoto(photo) || !visibleKeys.has(photoKey(marked))) continue;
+      if (!photo.url || isTrashedPhoto(photo)) continue;
       await keepShot(marked);
     }
     return [];
   }
+  for (const item of items) await photosForPdf(item);
   const template = templateFor(project);
   if (template?.steps?.length) {
     const missing = missingTemplateSteps(template.steps, items);
@@ -1191,12 +1193,11 @@ async function saveReportPdf(project, reportText) {
       comments: [],
     }];
     for (const item of approvedOffers) {
-      const photos = await photosForPdf(item);
       offerItems.push({
         title: `${offerTypeLabel(item.kind)}: ${item.title || "Post"}`,
         text: [item.text || "", offerDecisionText(item), approvalLine(item)].filter(Boolean).join("\n"),
         createdAt: item.approvedAt || item.createdAt,
-        photos,
+        photos: [],
         comments: (commentsByItem[item.id] || []).filter((comment) => comment.approved !== false && comment.text),
       });
     }
@@ -1207,13 +1208,12 @@ async function saveReportPdf(project, reportText) {
     for (const item of approved.filter((entry) => entry.kind === kind && !(isOfferItem(entry) && offerStatus(entry) === "godkjent"))) {
       const comments = (commentsByItem[item.id] || []).filter((comment) => comment.approved !== false && comment.text);
       if (redundantPhotoItem(item, annotated, { hasComments: comments.length > 0 })) continue;
-      const photos = await photosForPdf(item);
       const decision = approvalLine(item);
       group.push({
         title: item.title || item.step || "",
         text: [item.text || "", decision].filter(Boolean).join("\n"),
         createdAt: item.createdAt,
-        photos,
+        photos: [],
         comments,
       });
     }
@@ -1243,8 +1243,10 @@ async function saveReportPdf(project, reportText) {
   const result = await generatePdfBlob({
     project: named,
     reportText,
+    reportSolution: project.reportSolution || "",
+    reportProducts: project.reportProducts || "",
     sections,
-    photos: sortPhotos(reportShots, "oldest"),
+    photos: sortPhotos(fdvPhotosForReport(reportShots), "oldest"),
   });
   const path = `projects/${project.id}/rapport/sluttrapport.pdf`;
   await storage.ref(path).put(result.blob, { contentType: "application/pdf" });
@@ -1298,6 +1300,82 @@ async function blobToBase64(blob) {
   const dataUrl = await blobToDataUrl(blob);
   const comma = String(dataUrl).indexOf(",");
   return comma >= 0 ? String(dataUrl).slice(comma + 1) : String(dataUrl);
+}
+
+async function collectAdminWorkPhotos(projectId) {
+  const root = db.collection("projects").doc(projectId);
+  const items = await root.collection("items").get();
+  const photos = [];
+  for (const item of items.docs) {
+    const snap = await item.ref.collection("photos").get();
+    const itemData = item.data() || {};
+    for (const photo of snap.docs) {
+      const data = photo.data() || {};
+      if (isTrashedPhoto(data) || !data.url) continue;
+      photos.push({
+        id: photo.id,
+        itemId: item.id,
+        ...data,
+        caption: data.caption || itemData.text || "",
+      });
+    }
+  }
+  const legacy = await root.collection("photos").get();
+  for (const photo of legacy.docs) {
+    const data = photo.data() || {};
+    if (isTrashedPhoto(data) || !data.url) continue;
+    photos.push({ id: photo.id, ...data });
+  }
+  return orderedWorkPhotos(photos);
+}
+
+async function loadAdminPhotoBlob(photo) {
+  const storageRef = photo?.storagePath ? storage.ref(photo.storagePath) : null;
+  if (storageRef && typeof storageRef.getBlob === "function") return storageRef.getBlob();
+  const url = photo?.url || (storageRef ? await storageRef.getDownloadURL() : "");
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("bilde");
+  return response.blob();
+}
+
+async function downloadAdminWorkReport(projectId, kind, status) {
+  const project = projectById(projectId);
+  if (!project) return;
+  const say = (text) => {
+    if (status) status.textContent = text;
+  };
+  say(kind === "zip" ? "Henter bildene…" : "Lager arbeidsrapport…");
+  try {
+    const photos = await collectAdminWorkPhotos(projectId);
+    const progress = (done, total) => say(`${kind === "zip" ? "Pakker bilder" : "Legger inn bilder"} ${done} av ${total}…`);
+    if (kind === "zip") {
+      const packed = await buildPhotoZip(photos, progress, loadAdminPhotoBlob);
+      if (!packed.count) {
+        say("Ingen bilder å laste ned.");
+        return;
+      }
+      const safe = String(project.name || "prosjekt").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60);
+      await deliverPdf(packed.blob, `Bilder-${safe || "prosjekt"}.zip`);
+      say(packed.skipped ? `${packed.skipped} bilder kunne ikke hentes.` : "Bildene er klare.");
+      return;
+    }
+    const built = await buildWorkReportPhotos(photos, progress, loadAdminPhotoBlob);
+    const result = await generateWorkReportPdf({
+      project,
+      reportText: project.reportText || "",
+      reportSolution: project.reportSolution || "",
+      reportProducts: project.reportProducts || "",
+      dateRange: workDateRange(photos),
+      photos: built.photos,
+      skipped: built.skipped,
+    });
+    await deliverPdf(result.blob, result.filename);
+    say(built.skipped ? `Rapporten er klar. ${built.skipped} bilder kunne ikke hentes.` : "Arbeidsrapporten er klar.");
+  } catch (error) {
+    if (isCancel(error)) return;
+    console.error(error);
+    say("Kunne ikke lage nedlastingen akkurat nå.");
+  }
 }
 
 async function deliverPdf(blob, filename) {
@@ -3303,6 +3381,16 @@ function photoHandlers(projectId, getPhotos) {
         toast("Kunne ikke hente bildet tilbake");
       }
     },
+    async onFdv(photo) {
+      if (!photo?.ref) return;
+      try {
+        await photo.ref.update({ fdv: photo.fdv !== true });
+        toast(photo.fdv === true ? "Bildet er tatt ut av FDV" : "Bildet er med i FDV");
+      } catch (error) {
+        console.error(error);
+        toast("Kunne ikke lagre FDV-valget");
+      }
+    },
     async onCaption(photo, value) {
       if (!photo?.ref) return;
       try {
@@ -4293,8 +4381,11 @@ function mountReport(route) {
   const root = el("div", { class: "screen" });
   main.append(root);
   const text = el("textarea", { rows: "8", maxlength: "8000", placeholder: "Skriv hva som ble gjort, slik det skal stå i sluttrapporten." });
+  const solution = el("textarea", { rows: "4", maxlength: "4000", placeholder: "Hvordan jobben ble løst, for eksempel dreneringen." });
+  const products = el("textarea", { rows: "5", maxlength: "4000", placeholder: "Ett produkt per linje, for eksempel rørtype og dimensjon." });
   const status = el("p", { class: "meta save-state" }, "");
   const pdfLine = el("p", { class: "meta" }, "");
+  const workStatus = el("p", { class: "meta" }, "");
   const fdvSlot = el("div", { id: "fdv-admin-slot" });
   const unlock = el("input", { type: "checkbox", "aria-label": "Åpne FDV-nedlasting for kunden" });
   let reportPayments = [];
@@ -4319,7 +4410,12 @@ function mountReport(route) {
     pdfButton.disabled = true;
     pdfButton.textContent = "Lager PDF…";
     try {
-      const outcome = await saveReportPdf({ ...project, reportText: text.value }, text.value);
+      const outcome = await saveReportPdf({
+        ...project,
+        reportText: text.value,
+        reportSolution: solution.value,
+        reportProducts: products.value,
+      }, text.value);
       await paintReportFiles();
       toast(outcome.skipped
         ? `Rapporten er lagret. ${outcome.skipped} ${outcome.skipped === 1 ? "bilde" : "bilder"} ble hoppet over.`
@@ -4337,6 +4433,8 @@ function mountReport(route) {
     el("p", { class: "lead" }, "Sammendraget, endringer, avvik og godkjente bilder med kommentarer samles i én PDF. Kunden laster den ned fra portalen."),
     field("Arbeid utført", text),
     micButton(text),
+    field("Løsning", solution),
+    field("Viktige produkter", products),
     status,
     el("div", { class: "action-row" }, [
       button("Lag utkast fra notater", { class: "btn btn-ghost", onClick: () => fillDraft(false) }),
@@ -4351,6 +4449,22 @@ function mountReport(route) {
       uploadButton,
       uploadStatus,
       reportFiles,
+    ]),
+    el("section", { class: "card continue" }, [
+      el("h2", { class: "h-app" }, "Arbeidsrapport med bilder"),
+      el("p", { class: "meta" }, "PDF med arbeidsbeskrivelsen og alle bilder som ikke er slettet, eldst først. Zip-filen har de samme bildene."),
+      el("p", { class: "meta" }, "Trykk FDV på bildene som skal med i FDV-rapporten. Er ingen merket, tas alle bilder med."),
+      button("Arbeidsrapport med bilder (PDF)", {
+        class: "btn btn-primary btn-block",
+        icon: "file",
+        onClick: () => downloadAdminWorkReport(route.projectId, "pdf", workStatus),
+      }),
+      button("Last ned alle bilder (zip)", {
+        class: "btn btn-ghost btn-block",
+        icon: "file",
+        onClick: () => downloadAdminWorkReport(route.projectId, "zip", workStatus),
+      }),
+      workStatus,
     ]),
     el("section", { class: "card continue" }, [
       el("h2", { class: "h-app" }, "FDV for kunden"),
@@ -4531,6 +4645,8 @@ function mountReport(route) {
     if (!snap.exists) return;
     const data = snap.data();
     if (!reportDirty && document.activeElement !== text) text.value = data.reportText || "";
+    if (!reportDirty && document.activeElement !== solution) solution.value = data.reportSolution || "";
+    if (!reportDirty && document.activeElement !== products) products.value = data.reportProducts || "";
     paintReportFdv(data);
     backfillReportFiles(data);
   }));
@@ -4541,14 +4657,19 @@ function mountReport(route) {
     syncFdvFlag(route.projectId).catch((error) => console.error(error));
   }, (error) => console.error(error)));
 
-  text.addEventListener("input", () => {
+  const saveReportFields = () => {
     reportDirty = true;
     status.textContent = "Lagrer…";
     const rev = ++reportRev;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try {
-        await db.collection("projects").doc(route.projectId).update({ reportText: text.value, updatedAt: stamp() });
+        await db.collection("projects").doc(route.projectId).update({
+          reportText: text.value,
+          reportSolution: solution.value,
+          reportProducts: products.value,
+          updatedAt: stamp(),
+        });
         if (rev !== reportRev) return;
         reportDirty = false;
         status.textContent = "Lagret";
@@ -4557,7 +4678,10 @@ function mountReport(route) {
         if (rev === reportRev) status.textContent = "Ikke lagret";
       }
     }, 700);
-  });
+  };
+  text.addEventListener("input", saveReportFields);
+  solution.addEventListener("input", saveReportFields);
+  products.addEventListener("input", saveReportFields);
 
   subs.push(db.collection("projects").doc(route.projectId).collection("items").onSnapshot((snap) => {
     ratings.replaceChildren();

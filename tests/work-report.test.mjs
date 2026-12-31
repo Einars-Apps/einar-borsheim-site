@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { previewWatermarkText, reportDetailSections, zipPhotoFileName, workDateRange, orderedWorkPhotos } from "../www/js/work-report.js";
+import { fdvPhotosForReport } from "../www/js/photos.js";
+import { zipStore } from "../www/js/zip.js";
+
+test("forhåndsvisningen merkes bare med Forhåndsvisning", () => {
+  assert.equal(previewWatermarkText(), "Forhåndsvisning");
+  assert.equal(previewWatermarkText("Kari"), "Forhåndsvisning");
+});
+
+test("arbeidsrapporten tar bilder som ikke er slettet, og FDV tar merkede når noen er merket", () => {
+  const photos = [{ id: "a", fdv: false }, { id: "b", fdv: true }, { id: "c" }];
+  assert.deepEqual(fdvPhotosForReport(photos).map((photo) => photo.id), ["b"]);
+  assert.deepEqual(fdvPhotosForReport([{ id: "a" }, { id: "c" }]).map((photo) => photo.id), ["a", "c"]);
+  const app = readFileSync("www/app.js", "utf8");
+  const collect = app.slice(app.indexOf("async function collectAdminWorkPhotos"), app.indexOf("async function loadAdminPhotoBlob"));
+  assert.match(collect, /isTrashedPhoto\(data\) \|\| !data\.url/);
+  assert.equal(collect.includes("approved === false"), false);
+  assert.equal(collect.includes("approvedWorkPhoto"), false);
+  assert.match(app, /fdvPhotosForReport\(reportShots\)/);
+  assert.match(app, /isTrashedPhoto\(photo\)\) continue/);
+  const photoView = readFileSync("www/js/photo-view.js", "utf8");
+  assert.match(photoView, /button\("FDV"/);
+  assert.equal(photoView.includes("Ta med i FDV"), false);
+  assert.match(photoView, /is-fdv/);
+  assert.match(app, /Trykk FDV på bildene som skal med i FDV-rapporten\. Er ingen merket, tas alle bilder med\./);
+});
+
+test("løsning og produkter kommer før arbeid utført, og tomme felt blir borte", () => {
+  assert.deepEqual(reportDetailSections({
+    reportSolution: " Drenering langs grunnmur. ",
+    reportProducts: "Drensrør 113 mm\nFiberduk",
+    reportText: "Grøfta ble fylt igjen.",
+  }).map((section) => section.title), ["Løsning", "Viktige produkter", "Arbeid utført"]);
+  assert.deepEqual(reportDetailSections({ reportText: "Bare arbeid." }).map((section) => section.title), ["Arbeid utført"]);
+  assert.deepEqual(reportDetailSections({ reportSolution: "  ", reportProducts: "" }), []);
+  const app = readFileSync("www/app.js", "utf8");
+  const report = app.slice(app.indexOf("function mountReport"), app.indexOf("function paintReportFdv"));
+  assert.match(report, /field\("Løsning", solution\)/);
+  assert.match(report, /field\("Viktige produkter", products\)/);
+  assert.match(report, /reportSolution: solution\.value/);
+  assert.match(report, /reportProducts: products\.value/);
+  const pdf = readFileSync("www/js/pdf.js", "utf8");
+  assert.match(pdf, /reportDetailSections/);
+  const portal = readFileSync("kunde/kunde.js", "utf8");
+  assert.match(portal, /reportDetailSections/);
+});
+
+test("zip-navn bruker dato, klokkeslett og løpenummer", () => {
+  const photo = { takenAt: "2026-12-16T13:05:00.000Z", url: "https://example.com/bilde.jpg" };
+  assert.equal(zipPhotoFileName(photo, 0), "2026-12-16_1405_01.jpg");
+  assert.equal(zipPhotoFileName({ url: "https://example.com/a.png" }, 9), "uten-dato_10.png");
+});
+
+test("arbeidsrapporten tar bildene eldst først og sier perioden", () => {
+  const photos = orderedWorkPhotos([
+    { id: "b", url: "https://example.com/b.jpg", takenAt: "2026-12-20T10:00:00.000Z" },
+    { id: "a", url: "https://example.com/a.jpg", takenAt: "2026-12-16T10:00:00.000Z" },
+    { id: "c", caption: "uten lenke" },
+  ]);
+  assert.deepEqual(photos.map((photo) => photo.id), ["a", "b"]);
+  assert.equal(workDateRange(photos), "16.12.2026 – 20.12.2026");
+});
+
+test("zip-filen starter med PK og inneholder filnavnet", () => {
+  const bytes = zipStore([{ name: "2026-12-16_1405_01.jpg", bytes: new Uint8Array([1, 2, 3]) }]);
+  assert.equal(bytes[0], 0x50);
+  assert.equal(bytes[1], 0x4b);
+  assert.match(new TextDecoder().decode(bytes), /2026-12-16_1405_01\.jpg/);
+});
+
+test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => {
+  const portal = readFileSync("kunde/kunde.js", "utf8");
+  const docs = portal.slice(portal.indexOf("seksjon-dokumentasjon"), portal.indexOf("seksjon-bilder"));
+  assert.match(docs, /Arbeidsrapport med bilder/);
+  assert.match(docs, /Last ned arbeidsrapport \(PDF\)/);
+  assert.match(docs, /Last ned alle bilder \(zip\)/);
+  assert.match(portal, /fdvDownloadOpen\(\{ project, payments \}\)/);
+  assert.match(docs, /Den ferdige arbeidsrapporten med alle bilder kan lastes ned når jobben er avsluttet\./);
+  assert.match(portal, /Arbeidsrapport – forhåndsvisning/);
+  assert.match(portal, /Du får den ferdige rapporten i full kvalitet når prosjektet er avsluttet\./);
+  assert.equal(docs.includes("ikke betalt"), false);
+  assert.equal(docs.includes("betalt"), false);
+  assert.match(portal, /previewWatermarkText/);
+  assert.match(portal, /photo\.thumbUrl/);
+  const storage = readFileSync("storage.rules", "utf8");
+  assert.match(storage, /fileName\.matches\('thumb-\.\*'\) \|\| fdvReleased\(projectId\)/);
+  assert.match(storage, /customerPhotoRead\(projectId, fileName\)/);
+  assert.match(portal, /collectSharedPhotos/);
+  assert.match(portal, /portalSectionVisible\(project, "bilder"\)/);
+  const app = readFileSync("www/app.js", "utf8");
+  const report = app.slice(app.indexOf("function mountReport"), app.indexOf("function paintReportFdv"));
+  assert.match(report, /Arbeidsrapport med bilder \(PDF\)/);
+  assert.match(report, /Last ned alle bilder \(zip\)/);
+  assert.match(report, /downloadAdminWorkReport/);
+  assert.match(app, /deliverPdf\(result\.blob, result\.filename\)/);
+  const kunde = readFileSync("kunde/index.html", "utf8");
+  assert.match(kunde, /jspdf\.umd\.min\.js/);
+  assert.match(kunde, /kunde\.js\?v=20270105/);
+  const www = readFileSync("www/index.html", "utf8");
+  assert.match(www, /app\.js\?v=20270105/);
+  assert.match(www, /app\.css\?v=20270105/);
+});

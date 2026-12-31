@@ -83,6 +83,6 @@ test("eksempelprosjektet er lesemodus, og reglene stopper bare kundens skriving"
   assert.match(access, /allow create: if request\.auth != null/);
   const reads = firestore.slice(firestore.indexOf("match /projects/{projectId} {"), firestore.indexOf("match /access/{uid}"));
   assert.equal(reads.includes("notDemo"), false);
-  assert.match(storage, /allow read: if isAdmin\(\) \|\| hasAccess\(projectId\) \|\| isPublic\(projectId\)/);
+  assert.match(storage, /allow read: if isAdmin\(\) \|\| isPublic\(projectId\) \|\| customerPhotoRead\(projectId, fileName\)/);
   assert.match(storage, /allow create: if \(isAdmin\(\) \|\| \(hasAccess\(projectId\) && notDemo\(projectId\)\)\) && isImage\(\)/);
 });

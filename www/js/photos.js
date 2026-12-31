@@ -346,6 +346,12 @@ export function publishedPhotoKeys(items, photosByItem) {
   return new Set(publicPhotos(annotatePhotos(items, photosByItem)).map(photoKey));
 }
 
+export function fdvPhotosForReport(photos) {
+  const list = photos || [];
+  const marked = list.filter((photo) => photo?.fdv === true);
+  return marked.length ? marked : list;
+}
+
 export function moreLabel(count) {
   const n = Number(count) || 0;
   if (n === 1) return "1 til";
