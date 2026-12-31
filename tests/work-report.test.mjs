@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { previewWatermarkText, zipPhotoFileName, workDateRange, orderedWorkPhotos } from "../www/js/work-report.js";
+import { previewWatermarkText, reportDetailSections, zipPhotoFileName, workDateRange, orderedWorkPhotos } from "../www/js/work-report.js";
 import { fdvPhotosForReport } from "../www/js/photos.js";
 import { zipStore } from "../www/js/zip.js";
 
@@ -26,6 +26,26 @@ test("arbeidsrapporten tar bilder som ikke er slettet, og FDV tar merkede når n
   assert.equal(photoView.includes("Ta med i FDV"), false);
   assert.match(photoView, /is-fdv/);
   assert.match(app, /Trykk FDV på bildene som skal med i FDV-rapporten\. Er ingen merket, tas alle bilder med\./);
+});
+
+test("løsning og produkter kommer før arbeid utført, og tomme felt blir borte", () => {
+  assert.deepEqual(reportDetailSections({
+    reportSolution: " Drenering langs grunnmur. ",
+    reportProducts: "Drensrør 113 mm\nFiberduk",
+    reportText: "Grøfta ble fylt igjen.",
+  }).map((section) => section.title), ["Løsning", "Viktige produkter", "Arbeid utført"]);
+  assert.deepEqual(reportDetailSections({ reportText: "Bare arbeid." }).map((section) => section.title), ["Arbeid utført"]);
+  assert.deepEqual(reportDetailSections({ reportSolution: "  ", reportProducts: "" }), []);
+  const app = readFileSync("www/app.js", "utf8");
+  const report = app.slice(app.indexOf("function mountReport"), app.indexOf("function paintReportFdv"));
+  assert.match(report, /field\("Løsning", solution\)/);
+  assert.match(report, /field\("Viktige produkter", products\)/);
+  assert.match(report, /reportSolution: solution\.value/);
+  assert.match(report, /reportProducts: products\.value/);
+  const pdf = readFileSync("www/js/pdf.js", "utf8");
+  assert.match(pdf, /reportDetailSections/);
+  const portal = readFileSync("kunde/kunde.js", "utf8");
+  assert.match(portal, /reportDetailSections/);
 });
 
 test("zip-navn bruker dato, klokkeslett og løpenummer", () => {
@@ -78,8 +98,8 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(app, /deliverPdf\(result\.blob, result\.filename\)/);
   const kunde = readFileSync("kunde/index.html", "utf8");
   assert.match(kunde, /jspdf\.umd\.min\.js/);
-  assert.match(kunde, /kunde\.js\?v=20270102/);
+  assert.match(kunde, /kunde\.js\?v=20270104/);
   const www = readFileSync("www/index.html", "utf8");
-  assert.match(www, /app\.js\?v=20270103/);
+  assert.match(www, /app\.js\?v=20270104/);
   assert.match(www, /app\.css\?v=20270103/);
 });

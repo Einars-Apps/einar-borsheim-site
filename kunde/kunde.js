@@ -85,7 +85,7 @@ import { gpsLabel, photoWhen, showGpsInReport } from "../www/js/place.js";
 import { mapAnchor, openPhotoViewer } from "../www/js/photo-view.js";
 import { renderCustomerHms } from "../www/js/hms-view.js";
 import { generateWorkReportPdf } from "../www/js/pdf.js";
-import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, previewWatermarkText, workDateRange } from "../www/js/work-report.js";
+import { buildPhotoZip, buildWorkReportPhotos, orderedWorkPhotos, previewWatermarkText, reportDetailSections, workDateRange } from "../www/js/work-report.js";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get("p");
@@ -564,11 +564,12 @@ function render() {
       ]),
       workReportOpen() ? null : el("div", { id: "work-report-preview", class: "work-preview" }),
     ]);
-    if (reportCopy) {
+    for (const section of reportDetailSections(project)) {
+      if (section.title === "Arbeid utført" && !reportCopy) continue;
       documentation.append(
-        el("h3", {}, "Arbeid utført"),
-        demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.arbeid) : null,
-        el("p", { class: "pre" }, reportCopy),
+        el("h3", {}, section.title),
+        section.title === "Arbeid utført" && demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.arbeid) : null,
+        el("p", { class: "pre" }, section.text),
       );
     }
     viewProject.append(documentation);
@@ -884,7 +885,9 @@ async function paintWorkPreview() {
     el("h3", {}, "Arbeidsrapport – forhåndsvisning"),
     el("p", { class: "muted" }, "Du får den ferdige rapporten i full kvalitet når prosjektet er avsluttet."),
   );
-  if (String(project?.reportText || "").trim()) slot.append(el("p", { class: "pre" }, project.reportText.trim()));
+  for (const section of reportDetailSections(project || {})) {
+    slot.append(el("h3", {}, section.title), el("p", { class: "pre" }, section.text));
+  }
   let photos = [];
   try {
     photos = await customerWorkPhotos();
@@ -931,6 +934,8 @@ async function downloadWorkReport(kind) {
     const result = await generateWorkReportPdf({
       project,
       reportText: portalSectionVisible(project, "dokumentasjon") ? String(project.reportText || "") : "",
+      reportSolution: portalSectionVisible(project, "dokumentasjon") ? String(project.reportSolution || "") : "",
+      reportProducts: portalSectionVisible(project, "dokumentasjon") ? String(project.reportProducts || "") : "",
       dateRange: workDateRange(photos),
       photos: built.photos,
       skipped: built.skipped,

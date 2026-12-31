@@ -38,6 +38,17 @@ export function previewWatermarkText() {
   return "Forhåndsvisning";
 }
 
+export function reportDetailSections(source = {}) {
+  const sections = [];
+  const solution = String(source.reportSolution || "").trim();
+  const products = String(source.reportProducts || "").trim();
+  const work = String(source.reportText || "").trim();
+  if (solution) sections.push({ title: "Løsning", text: solution });
+  if (products) sections.push({ title: "Viktige produkter", text: products });
+  if (work) sections.push({ title: "Arbeid utført", text: work });
+  return sections;
+}
+
 export function workDateRange(photos) {
   const times = (photos || []).map((photo) => captureMillis(photo)).filter((time) => time != null).sort((a, b) => a - b);
   if (!times.length) return "";

@@ -1,5 +1,6 @@
 import { COMPANY } from "./company.js";
 import { formatDay } from "./logic.js";
+import { reportDetailSections } from "./work-report.js";
 
 let fontCache;
 let logoCache;
@@ -152,9 +153,19 @@ export async function generatePdfBlob(model) {
   pdf.line(margin, y, pageW - margin, y);
   gap(6);
 
-  write("Arbeid utført", { size: 14, bold: true, gap: 2 });
-  if (model.reportText && model.reportText.trim()) write(model.reportText.trim(), { size: 11, gap: 2 });
-  else write("Ingen sammendrag er skrevet inn.", { size: 11, color: [90, 106, 98] });
+  const details = reportDetailSections({
+    reportSolution: model.project?.reportSolution,
+    reportProducts: model.project?.reportProducts,
+    reportText: model.reportText,
+  });
+  if (!details.length) {
+    write("Arbeid utført", { size: 14, bold: true, gap: 2 });
+    write("Ingen sammendrag er skrevet inn.", { size: 11, color: [90, 106, 98] });
+  }
+  for (const section of details) {
+    write(section.title, { size: 14, bold: true, gap: 2 });
+    write(section.text, { size: 11, gap: 2 });
+  }
 
   if (model.photos?.length) {
     gap(3);
@@ -326,9 +337,16 @@ export async function generateWorkReportPdf(model) {
   pdf.line(margin, y, pageW - margin, y);
   y += 6;
 
-  write("Arbeid utført", { size: 14, bold: true, gap: 2 });
-  if (model.reportText && String(model.reportText).trim()) write(String(model.reportText).trim(), { size: 11, gap: 2 });
-  else write("Ingen arbeidsbeskrivelse er skrevet inn.", { size: 11, color: [90, 106, 98] });
+  const details = reportDetailSections({
+    reportSolution: model.reportSolution ?? model.project?.reportSolution,
+    reportProducts: model.reportProducts ?? model.project?.reportProducts,
+    reportText: model.reportText,
+  });
+  if (!details.length) write("Ingen arbeidsbeskrivelse er skrevet inn.", { size: 11, color: [90, 106, 98] });
+  for (const section of details) {
+    write(section.title, { size: 14, bold: true, gap: 2 });
+    write(section.text, { size: 11, gap: 2 });
+  }
 
   y += 3;
   write("Bilder", { size: 14, bold: true, gap: 2 });

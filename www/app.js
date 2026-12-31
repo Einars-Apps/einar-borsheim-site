@@ -1243,6 +1243,8 @@ async function saveReportPdf(project, reportText) {
   const result = await generatePdfBlob({
     project: named,
     reportText,
+    reportSolution: project.reportSolution || "",
+    reportProducts: project.reportProducts || "",
     sections,
     photos: sortPhotos(fdvPhotosForReport(reportShots), "oldest"),
   });
@@ -1361,6 +1363,8 @@ async function downloadAdminWorkReport(projectId, kind, status) {
     const result = await generateWorkReportPdf({
       project,
       reportText: project.reportText || "",
+      reportSolution: project.reportSolution || "",
+      reportProducts: project.reportProducts || "",
       dateRange: workDateRange(photos),
       photos: built.photos,
       skipped: built.skipped,
@@ -4377,6 +4381,8 @@ function mountReport(route) {
   const root = el("div", { class: "screen" });
   main.append(root);
   const text = el("textarea", { rows: "8", maxlength: "8000", placeholder: "Skriv hva som ble gjort, slik det skal stå i sluttrapporten." });
+  const solution = el("textarea", { rows: "4", maxlength: "4000", placeholder: "Hvordan jobben ble løst, for eksempel dreneringen." });
+  const products = el("textarea", { rows: "5", maxlength: "4000", placeholder: "Ett produkt per linje, for eksempel rørtype og dimensjon." });
   const status = el("p", { class: "meta save-state" }, "");
   const pdfLine = el("p", { class: "meta" }, "");
   const workStatus = el("p", { class: "meta" }, "");
@@ -4404,7 +4410,12 @@ function mountReport(route) {
     pdfButton.disabled = true;
     pdfButton.textContent = "Lager PDF…";
     try {
-      const outcome = await saveReportPdf({ ...project, reportText: text.value }, text.value);
+      const outcome = await saveReportPdf({
+        ...project,
+        reportText: text.value,
+        reportSolution: solution.value,
+        reportProducts: products.value,
+      }, text.value);
       await paintReportFiles();
       toast(outcome.skipped
         ? `Rapporten er lagret. ${outcome.skipped} ${outcome.skipped === 1 ? "bilde" : "bilder"} ble hoppet over.`
@@ -4422,6 +4433,8 @@ function mountReport(route) {
     el("p", { class: "lead" }, "Sammendraget, endringer, avvik og godkjente bilder med kommentarer samles i én PDF. Kunden laster den ned fra portalen."),
     field("Arbeid utført", text),
     micButton(text),
+    field("Løsning", solution),
+    field("Viktige produkter", products),
     status,
     el("div", { class: "action-row" }, [
       button("Lag utkast fra notater", { class: "btn btn-ghost", onClick: () => fillDraft(false) }),
@@ -4632,6 +4645,8 @@ function mountReport(route) {
     if (!snap.exists) return;
     const data = snap.data();
     if (!reportDirty && document.activeElement !== text) text.value = data.reportText || "";
+    if (!reportDirty && document.activeElement !== solution) solution.value = data.reportSolution || "";
+    if (!reportDirty && document.activeElement !== products) products.value = data.reportProducts || "";
     paintReportFdv(data);
     backfillReportFiles(data);
   }));
@@ -4642,14 +4657,19 @@ function mountReport(route) {
     syncFdvFlag(route.projectId).catch((error) => console.error(error));
   }, (error) => console.error(error)));
 
-  text.addEventListener("input", () => {
+  const saveReportFields = () => {
     reportDirty = true;
     status.textContent = "Lagrer…";
     const rev = ++reportRev;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try {
-        await db.collection("projects").doc(route.projectId).update({ reportText: text.value, updatedAt: stamp() });
+        await db.collection("projects").doc(route.projectId).update({
+          reportText: text.value,
+          reportSolution: solution.value,
+          reportProducts: products.value,
+          updatedAt: stamp(),
+        });
         if (rev !== reportRev) return;
         reportDirty = false;
         status.textContent = "Lagret";
@@ -4658,7 +4678,10 @@ function mountReport(route) {
         if (rev === reportRev) status.textContent = "Ikke lagret";
       }
     }, 700);
-  });
+  };
+  text.addEventListener("input", saveReportFields);
+  solution.addEventListener("input", saveReportFields);
+  products.addEventListener("input", saveReportFields);
 
   subs.push(db.collection("projects").doc(route.projectId).collection("items").onSnapshot((snap) => {
     ratings.replaceChildren();
