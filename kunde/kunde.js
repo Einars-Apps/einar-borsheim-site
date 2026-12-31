@@ -539,7 +539,8 @@ function render() {
 
   const reportCopy = docsOn ? String(project.reportText || "").trim() : "";
   if (docsOn) {
-    const workReport = el("section", { class: "k-doc-part k-stack" }, [
+    const workReport = el("section", { class: "k-doc-part k-doc-work k-stack" }, [
+      el("p", { class: "k-doc-badge" }, "1 · Arbeidsrapport"),
       el("h3", {}, "Arbeidsrapport"),
       el("p", { class: "muted" }, "Hva som ble gjort: løsningen, produktene som ble brukt og bilder fra hele jobben."),
       demo() ? el("p", { class: "muted demo-note" }, "Her kan du laste ned arbeidsrapporten og bildene. Det er de samme bildene som vises i galleriet.") : null,
@@ -572,7 +573,8 @@ function render() {
       }
       workReport.append(el("p", {}, "Arbeidet ble utført i henhold til tilbud/avtale."));
     }
-    const fdvReport = el("section", { class: "k-doc-part k-stack" }, [
+    const fdvReport = el("section", { class: "k-doc-part k-doc-fdv k-stack" }, [
+      el("p", { class: "k-doc-badge" }, "2 · FDV"),
       el("h3", {}, "FDV – forvaltning, drift og vedlikehold"),
       el("p", { class: "muted" }, "Hvordan anlegget bør følges opp fremover: hva du bør sjekke, og hvor ofte."),
       el("p", {}, fdvScopeLine(project)),
@@ -926,6 +928,14 @@ async function paintWorkPreview() {
     if (caption) figure.append(el("figcaption", { class: "muted" }, caption));
     slot.append(figure);
   }
+  if (!slot.isConnected || workReportOpen()) return;
+  slot.append(previewWatermark(label));
+}
+
+function previewWatermark(label) {
+  const mark = el("div", { class: "work-preview-mark", "aria-hidden": "true" });
+  for (let index = 0; index < 18; index += 1) mark.append(el("span", {}, label));
+  return mark;
 }
 
 async function downloadWorkReport(kind) {
