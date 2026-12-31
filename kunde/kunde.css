@@ -64,6 +64,13 @@ select:disabled {
 }
 
 .k-stack { display: flex; flex-direction: column; gap: 0.8rem; }
+.k-doc-part {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.9rem;
+  background: #f7faf8;
+}
+.k-doc-part h4 { margin: 0.2rem 0 0; font-size: 1rem; }
 .k-card {
   background: #fff;
   border: 1px solid var(--line);

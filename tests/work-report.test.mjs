@@ -70,6 +70,13 @@ test("FDV får standard vedlikehold til Einar lagrer sin egen tekst", () => {
   assert.equal(work.includes("Anbefalt vedlikehold"), false);
   const portal = readFileSync("kunde/kunde.js", "utf8");
   assert.match(portal, /Anbefalt vedlikehold/);
+  const docsBlock = portal.slice(portal.indexOf("const workReport"), portal.indexOf('id: "seksjon-bilder"'));
+  const workBlock = docsBlock.slice(docsBlock.indexOf("Arbeidsrapport"), docsBlock.indexOf("FDV – forvaltning"));
+  const fdvBlock = docsBlock.slice(docsBlock.indexOf("FDV – forvaltning"));
+  assert.equal(workBlock.includes("Anbefalt vedlikehold"), false);
+  assert.equal(workBlock.includes("fdv-photos"), false);
+  assert.equal(fdvBlock.includes("Last ned arbeidsrapport"), false);
+  assert.equal(fdvBlock.includes("work-report-preview"), false);
 });
 
 test("zip-navn bruker dato, klokkeslett og løpenummer", () => {
@@ -97,8 +104,12 @@ test("zip-filen starter med PK og inneholder filnavnet", () => {
 
 test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => {
   const portal = readFileSync("kunde/kunde.js", "utf8");
-  const docs = portal.slice(portal.indexOf("seksjon-dokumentasjon"), portal.indexOf("seksjon-bilder"));
-  assert.match(docs, /Arbeidsrapport med bilder/);
+  const docs = portal.slice(portal.indexOf("const workReport"), portal.indexOf('id: "seksjon-bilder"'));
+  assert.match(docs, /Arbeidsrapport/);
+  assert.match(docs, /FDV – forvaltning, drift og vedlikehold/);
+  assert.match(readFileSync("www/js/demo.js", "utf8"), /Du får to dokumenter fra jobben/);
+  assert.equal(docs.indexOf("Arbeidsrapport") < docs.indexOf("FDV – forvaltning, drift og vedlikehold"), true);
+  assert.match(docs, /fdv-photos/);
   assert.match(docs, /Last ned arbeidsrapport \(PDF\)/);
   assert.match(docs, /Last ned alle bilder \(zip\)/);
   assert.match(portal, /fdvDownloadOpen\(\{ project, payments \}\)/);
@@ -122,7 +133,7 @@ test("portalen og rapportskjermen har arbeidsrapporten ved siden av FDV", () => 
   assert.match(app, /deliverPdf\(result\.blob, result\.filename\)/);
   const kunde = readFileSync("kunde/index.html", "utf8");
   assert.match(kunde, /jspdf\.umd\.min\.js/);
-  assert.match(kunde, /kunde\.js\?v=20270108/);
+  assert.match(kunde, /kunde\.js\?v=20270109/);
   const www = readFileSync("www/index.html", "utf8");
   assert.match(www, /app\.js\?v=20270107/);
   assert.match(www, /app\.css\?v=20270105/);

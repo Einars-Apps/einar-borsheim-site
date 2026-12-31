@@ -26,7 +26,7 @@ export const DEMO_SECTION_NOTES = {
   bilder: "Her ser du bildene jeg tar underveis, steg for steg. Under hvert bilde står steget det hører til.",
   bildesteg: "Slik så det ut på dette steget.",
   hms: "Slik sikrer jeg jobben, så den kan gjøres trygt.",
-  dokumentasjon: "Her samler jeg FDV-rapporten og det som ble gjort.",
+  dokumentasjon: "Du får to dokumenter fra jobben: en arbeidsrapport som viser hva som ble gjort, og en FDV med råd om vedlikehold fremover.",
   arbeid: "Her skriver jeg med egne ord hva som ble gjort.",
   dokumenter: locked("Her samler jeg tegninger og dokumenter. I et ekte prosjekt kan du også laste opp selv."),
   grunnlag: locked("I et ekte prosjekt kan du laste opp tegninger og dokumenter her."),

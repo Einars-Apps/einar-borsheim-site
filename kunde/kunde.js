@@ -76,6 +76,7 @@ import {
   galleryPageSize,
   galleryShowsPager,
   isTrashedPhoto,
+  fdvPhotosForReport,
   photoKey,
   photoTag,
   redundantPhotoItem,
@@ -538,16 +539,10 @@ function render() {
 
   const reportCopy = docsOn ? String(project.reportText || "").trim() : "";
   if (docsOn) {
-    const documentation = el("section", { class: "k-card k-stack", id: "seksjon-dokumentasjon" }, [
-      el("h2", {}, "Dokumentasjon"),
-      demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.dokumentasjon) : null,
-      el("h3", {}, "FDV-rapport"),
-      el("div", { id: "fdv-slot" }),
-      fdvMaintenanceText(project) ? el("h3", {}, "Anbefalt vedlikehold") : null,
-      fdvMaintenanceText(project) ? el("p", { class: "pre" }, fdvMaintenanceText(project)) : null,
-      el("h3", {}, "Arbeidsrapport med bilder"),
+    const workReport = el("section", { class: "k-doc-part k-stack" }, [
+      el("h3", {}, "Arbeidsrapport"),
+      el("p", { class: "muted" }, "Hva som ble gjort: løsningen, produktene som ble brukt og bilder fra hele jobben."),
       demo() ? el("p", { class: "muted demo-note" }, "Her kan du laste ned arbeidsrapporten og bildene. Det er de samme bildene som vises i galleriet.") : null,
-      el("p", { class: "muted" }, "Rapporten har arbeidsbeskrivelsen og bildene i den rekkefølgen de ble tatt."),
       workReportOpen() ? null : el("p", { class: "muted" }, "Den ferdige arbeidsrapporten med alle bilder kan lastes ned når jobben er avsluttet."),
       el("div", { class: "k-download k-stack" }, [
         el("button", {
@@ -566,14 +561,31 @@ function render() {
       ]),
       workReportOpen() ? null : el("div", { id: "work-report-preview", class: "work-preview" }),
     ]);
-    for (const section of reportDetailSections(project)) {
-      if (section.title === "Arbeid utført" && !reportCopy) continue;
-      documentation.append(
-        el("h3", {}, section.title),
-        section.title === "Arbeid utført" && demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.arbeid) : null,
-        el("p", { class: "pre" }, section.text),
-      );
+    if (workReportOpen()) {
+      for (const section of reportDetailSections(project)) {
+        if (section.title === "Arbeid utført" && !reportCopy) continue;
+        workReport.append(
+          el("h4", {}, section.title),
+          section.title === "Arbeid utført" && demo() ? el("p", { class: "muted demo-note" }, DEMO_SECTION_NOTES.arbeid) : null,
+          el("p", { class: "pre" }, section.text),
+        );
+      }
     }
+    const fdvReport = el("section", { class: "k-doc-part k-stack" }, [
+      el("h3", {}, "FDV – forvaltning, drift og vedlikehold"),
+      el("p", { class: "muted" }, "Hvordan anlegget bør følges opp fremover: hva du bør sjekke, og hvor ofte."),
+      el("div", { id: "fdv-slot" }),
+      fdvMaintenanceText(project) ? el("h4", {}, "Anbefalt vedlikehold") : null,
+      fdvMaintenanceText(project) ? el("p", { class: "pre" }, fdvMaintenanceText(project)) : null,
+      el("h4", {}, "FDV-bilder"),
+      el("div", { id: "fdv-photos" }),
+    ]);
+    const documentation = el("section", { class: "k-card k-stack", id: "seksjon-dokumentasjon" }, [
+      el("h2", {}, "Dokumentasjon"),
+      el("p", { class: "muted" }, DEMO_SECTION_NOTES.dokumentasjon),
+      workReport,
+      fdvReport,
+    ]);
     viewProject.append(documentation);
   }
   if (portalSectionVisible(project, "bilder")) {
@@ -1051,6 +1063,19 @@ function restoreGalleryPlace(host, beforeTop) {
   current?.focus({ preventScroll: true });
 }
 
+function paintFdvPhotos() {
+  const slot = document.getElementById("fdv-photos");
+  if (!slot) return;
+  const photos = fdvPhotosForReport(reportGalleryPhotos());
+  slot.replaceChildren();
+  if (!photos.length) {
+    slot.append(el("p", { class: "muted" }, "Ingen FDV-bilder ennå."));
+    return;
+  }
+  const figures = portalFigures(photos, photos);
+  if (figures) slot.append(figures);
+}
+
 function paintPortalPhotos(options = {}) {
   const flat = portalFlat();
   const photosOn = portalSectionVisible(project, "bilder");
@@ -1070,6 +1095,7 @@ function paintPortalPhotos(options = {}) {
     if (galleryShowsPager(gallery.length, pageSize)) host.append(galleryPager(view));
     if (beforeTop != null) restoreGalleryPlace(host, beforeTop);
   }
+  paintFdvPhotos();
   const shown = new Set(gallery.map(photoKey));
   for (const [itemId, photos] of portalPhotos) {
     const media = document.getElementById(`media-${itemId}`);
