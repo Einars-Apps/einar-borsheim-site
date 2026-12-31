@@ -60,6 +60,7 @@ import {
   DEMO_GUIDE,
   DEMO_GUIDE_TITLE,
   DEMO_SECTION_NOTES,
+  portalReportText,
   reviewByline,
 } from "../www/js/demo.js";
 import { FDV_FETCH_ERROR, fdvDownloadOpen } from "../www/js/fdv.js";
@@ -537,7 +538,7 @@ function render() {
     ]));
   }
 
-  const reportCopy = docsOn ? String(project.reportText || "").trim() : "";
+  const reportCopy = docsOn ? portalReportText(project).trim() : "";
   if (docsOn) {
     const workReport = el("section", { class: "k-doc-part k-doc-work k-stack" }, [
       el("p", { class: "k-doc-badge" }, "1 · Arbeidsrapport"),
@@ -563,7 +564,7 @@ function render() {
       workReportOpen() ? null : el("div", { id: "work-report-preview", class: "work-preview" }),
     ]);
     if (workReportOpen()) {
-      for (const section of reportDetailSections(project)) {
+      for (const section of reportDetailSections({ ...project, reportText: portalReportText(project) })) {
         if (section.title === "Arbeid utført" && !reportCopy) continue;
         workReport.append(
           el("h4", {}, section.title),
@@ -883,11 +884,18 @@ async function watermarkedPreview(photo, label) {
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate(-Math.PI / 6);
-  ctx.font = "500 13px sans-serif";
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.font = "700 15px sans-serif";
   ctx.textAlign = "center";
-  for (let y = -canvas.height; y < canvas.height; y += 48) {
-    for (let x = -canvas.width; x < canvas.width; x += 220) {
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = "rgba(0,0,0,0.7)";
+  ctx.fillStyle = "rgba(255,255,255,0.86)";
+  const stepY = Math.max(92, Math.round(canvas.height / 2.2));
+  const stepX = Math.max(210, Math.round(canvas.width / 2.1));
+  for (let y = -canvas.height; y < canvas.height; y += stepY) {
+    for (let x = -canvas.width; x < canvas.width; x += stepX) {
+      ctx.strokeText(label, x, y);
       ctx.fillText(label, x, y);
     }
   }
@@ -905,7 +913,7 @@ async function paintWorkPreview() {
     el("h3", {}, "Arbeidsrapport – forhåndsvisning"),
     el("p", { class: "muted" }, "Du får den ferdige rapporten i full kvalitet når prosjektet er avsluttet."),
   );
-  for (const section of reportDetailSections(project || {})) {
+  for (const section of reportDetailSections({ ...(project || {}), reportText: portalReportText(project || {}) })) {
     slot.append(el("h3", {}, section.title), el("p", { class: "pre" }, section.text));
   }
   slot.append(el("p", {}, "Arbeidet ble utført i henhold til tilbud/avtale."));
@@ -934,7 +942,7 @@ async function paintWorkPreview() {
 
 function previewWatermark(label) {
   const mark = el("div", { class: "work-preview-mark", "aria-hidden": "true" });
-  for (let index = 0; index < 18; index += 1) mark.append(el("span", {}, label));
+  for (let index = 0; index < 9; index += 1) mark.append(el("span", {}, label));
   return mark;
 }
 
@@ -962,7 +970,7 @@ async function downloadWorkReport(kind) {
     const built = await buildWorkReportPhotos(photos, progress, loadPortalPhotoBlob);
     const result = await generateWorkReportPdf({
       project,
-      reportText: portalSectionVisible(project, "dokumentasjon") ? String(project.reportText || "") : "",
+      reportText: portalSectionVisible(project, "dokumentasjon") ? portalReportText(project) : "",
       reportSolution: portalSectionVisible(project, "dokumentasjon") ? String(project.reportSolution || "") : "",
       reportProducts: portalSectionVisible(project, "dokumentasjon") ? String(project.reportProducts || "") : "",
       dateRange: workDateRange(photos),

@@ -469,10 +469,18 @@ textarea { min-height: 96px; }
 }
 .work-preview-mark span {
   transform: rotate(-24deg);
-  color: rgba(12, 56, 47, 0.28);
+  color: rgba(255, 255, 255, 0.9);
   font-weight: 700;
   font-size: 0.95rem;
   white-space: nowrap;
+  -webkit-text-stroke: 0.7px rgba(0, 0, 0, 0.62);
+  paint-order: stroke fill;
+  text-shadow:
+    -1px -1px 0 rgba(0, 0, 0, 0.78),
+    1px -1px 0 rgba(0, 0, 0, 0.78),
+    -1px 1px 0 rgba(0, 0, 0, 0.78),
+    1px 1px 0 rgba(0, 0, 0, 0.78),
+    0 0 4px rgba(0, 0, 0, 0.55);
 }
 
 .pdf-link {

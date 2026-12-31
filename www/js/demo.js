@@ -8,6 +8,13 @@ export const DEMO_LOCKED = "Låst i eksempelprosjektet.";
 
 export const DEMO_FDV_NOTE = "Her kan du laste ned FDV-rapporten som eksempel. I et ekte prosjekt er den låst til jobben er meldt ferdig og sluttoppgjøret er på plass.";
 
+export const DEMO_WORK_TEXT = "Det ble drenert langs grunnmuren med singel, fiberduk, 10 cm XPS og grunnmursplast. Takvannet ble lagt i tette rør i egen grøft.";
+
+export function portalReportText(project) {
+  if (project?.isDemo === true) return DEMO_WORK_TEXT;
+  return String(project?.reportText || "");
+}
+
 function locked(text) {
   return `${text} ${DEMO_LOCKED}`;
 }

@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import {
   DEMO_BANNER,
   DEMO_FDV_NOTE,
+  DEMO_WORK_TEXT,
+  portalReportText,
   DEMO_GUIDE_TITLE,
   DEMO_SECTION_NOTES,
   reviewByline,
@@ -27,6 +29,15 @@ test("vurderingen viser bare fornavn, postnr og kommune", () => {
   assert.equal(/testprosjekt/i.test(readFileSync("kunde/kunde.js", "utf8")), false);
   assert.equal(DEMO_SECTION_NOTES.kostnad.includes("Rund sum"), true);
   assert.equal(DEMO_FDV_NOTE, "Her kan du laste ned FDV-rapporten som eksempel. I et ekte prosjekt er den låst til jobben er meldt ferdig og sluttoppgjøret er på plass.");
+  assert.equal(DEMO_WORK_TEXT, "Det ble drenert langs grunnmuren med singel, fiberduk, 10 cm XPS og grunnmursplast. Takvannet ble lagt i tette rør i egen grøft.");
+  assert.equal(DEMO_WORK_TEXT.includes("FDV"), false);
+  assert.equal(DEMO_WORK_TEXT.includes("Eksempel:"), false);
+  assert.equal(portalReportText({ isDemo: true, reportText: "I et ekte prosjekt er FDV-rapporten låst." }), DEMO_WORK_TEXT);
+  assert.equal(portalReportText({ reportText: "Det ble gravd." }), "Det ble gravd.");
+  assert.equal(DEMO_SECTION_NOTES.dokumentasjon.includes("låst"), false);
+  assert.equal(DEMO_SECTION_NOTES.arbeid.includes("FDV"), false);
+  assert.match(readFileSync("www/app.js", "utf8"), /portalReportText\(data\)/);
+  assert.match(readFileSync("kunde/kunde.js", "utf8"), /portalReportText\(project\)/);
   assert.match(DEMO_SECTION_NOTES.meldinger, /sende meldinger direkte til meg/);
   assert.match(DEMO_SECTION_NOTES.meldinger, /Låst i eksempelprosjektet\.$/);
   assert.match(DEMO_SECTION_NOTES.foresporsler, /be om endringer eller tillegg/);
